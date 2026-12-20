@@ -23,9 +23,20 @@
 # lands in this unit's journal. A failed run fails the unit, visibly, until the
 # next one succeeds. Not `wantedBy` the stack: the timer is independent of
 # converges, which already run the sync themselves.
+#
+# `requires` + `after` the stack, not `after` alone. The container only exists while
+# fishsense.service is up (stopping the stack runs `compose down`), and `After=` only
+# orders jobs queued together. On 2026-12-19 the slot rebooted, docker's first start
+# timed out, systemd dropped fishsense.service as "Dependency failed" (left inactive,
+# never retried), and the boot-time catch-up of this timer (Persistent) then failed
+# with "No such container". With `requires`, a run pulls the stack in, or waits for
+# its pending start, before syncing. A stack that is down gets started again within
+# six hours instead of staying down unnoticed. If the stack can't start, this run is
+# skipped as a dependency failure, and the stack's own unit shows why.
 {config, ...}: {
   systemd.services.fishsense-nrp-cert-sync = {
     description = "Forward the rotated Temporal leaf to the NRP processor (re-run)";
+    requires = ["fishsense.service"];
     after = ["fishsense.service"];
     serviceConfig = {
       Type = "oneshot";
