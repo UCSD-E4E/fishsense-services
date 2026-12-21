@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.88.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.88.0...v0.88.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deploy:** require the stack before re-running the NRP cert sync ([bb6af7d](https://github.com/UCSD-E4E/fishsense-services/commit/bb6af7df943a934708efa0efd38a714612dd66d6))
+* **deploy:** require the stack before re-running the NRP cert sync ([7174750](https://github.com/UCSD-E4E/fishsense-services/commit/717475037bee4cebc8f03a26a045420e6ff5ac6a))
+
 ## [0.88.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.87.0...v0.88.0) (2026-11-12)
 
 
