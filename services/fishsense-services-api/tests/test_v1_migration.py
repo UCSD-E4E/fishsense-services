@@ -150,7 +150,8 @@ def test_reference_data_arrives_versioned_and_by_key(v1, v2):
     assert _rows(
         v2,
         "SELECT name, interior_rows, interior_cols, pitch_x_m, pitch_y_m, v1_id "
-        "FROM calibration_targets",
+        # v2's own targets (0091's calib.io board) are seeded by migration.
+        "FROM calibration_targets WHERE v1_id IS NOT NULL",
     ) == [("E4E Checkerboard", 10, 14, 0.04217, 0.04217, 1)]
     assert _rows(
         v2,
