@@ -1,4 +1,4 @@
-"""0091, the calib.io checkerboard (2026-12-20): the board used for the
+"""0093, the calib.io checkerboard (2026-12-20): the board used for the
 2025-01-29 Scripps Pier laser calibration becomes a calibration target, at
 its printed geometry; the downgrade removes it. Its own database: the
 session's is at head and shared."""
@@ -30,14 +30,14 @@ async def _all(url, sql, **params):
         await engine.dispose()
 
 
-async def test_0091_adds_the_calib_io_board_and_its_downgrade_removes_it():
+async def test_0093_adds_the_calib_io_board_and_its_downgrade_removes_it():
     with PostgresContainer("postgres:17.10", driver="asyncpg") as pg:
         url = pg.get_connection_url()
         engine = create_async_engine(url)
         async with engine.begin() as conn:
             await conn.execute(text(f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD 'x'"))
         await engine.dispose()
-        await migrations.upgrade(url, app_role=APP_ROLE, revision="0091")
+        await migrations.upgrade(url, app_role=APP_ROLE, revision="0093")
 
         rows = await _all(
             url,
@@ -55,7 +55,7 @@ async def test_0091_adds_the_calib_io_board_and_its_downgrade_removes_it():
         assert "printed" in notes.lower() and "not measured" in notes.lower()
 
         await asyncio.to_thread(
-            command.downgrade, migrations._config(url, APP_ROLE), "0090"
+            command.downgrade, migrations._config(url, APP_ROLE), "0092"
         )
         assert not await _all(
             url, "SELECT 1 FROM calibration_targets WHERE name = :name", name=NAME

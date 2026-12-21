@@ -18,15 +18,15 @@ Scripps Pier frames before a calibration fitted on this board is trusted.
 Reference data is versioned, never edited: a measured pitch is a new row
 under the same name with a later `valid_from`, and the current view picks it.
 
-Revision ID: 0091
-Revises: 0090
+Revision ID: 0093
+Revises: 0092
 """
 
 from alembic import op
 from sqlalchemy import text
 
-revision = "0091"
-down_revision = "0090"
+revision = "0093"
+down_revision = "0092"
 
 NAME = "calib.io 18x25 30 mm"
 VALID_FROM = "2026-12-20T00:00:00Z"

@@ -565,7 +565,7 @@ def test_v1s_nulls_arrive_as_v2s_defaults(v1, v2, research_login):
 
 
 def test_the_research_view_serves_v2s_own_calibration_targets(migrated):
-    """0091's calib.io board is no v1 row, but it is a board in use."""
+    """0093's calib.io board is no v1 row, but it is a board in use."""
     _, research = migrated
     _, rows = _query(
         research,
