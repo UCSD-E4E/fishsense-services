@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.90.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.89.0...v0.90.0) (2026-12-21)
+
+
+### Features
+
+* add the calib.io board and the Scripps Pier lures as reference data ([41a8077](https://github.com/UCSD-E4E/fishsense-services/commit/41a807740c86a6d08229497cd98dc04da5806092))
+* add the Scripps Pier lures as fish models, and both boards as label choices ([4753802](https://github.com/UCSD-E4E/fishsense-services/commit/47538027a25f40a6664808fcb98b570271d4ab74))
+
 ## [0.89.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.88.1...v0.89.0) (2026-12-21)
 
 
