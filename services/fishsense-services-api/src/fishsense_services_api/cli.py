@@ -55,12 +55,23 @@ fishsense-services-api assign-slate-templates --tenant lab --from mapping.json
                                     # missions with none (the owner,
                                     # 2026-10-26), and the Label Studio and
                                     # calibration work that sets off;
+fishsense-services-api move-missions --from lab --to reef --missions-file reef.txt
+                                    # dry run: move the missions and all that
+                                    # hangs off them to another tenant;
+                                    # --apply <the dry run's fingerprint>
+                                    # writes it, as the owner
 fishsense-services-api retire-slate-labels --tenant lab --mission 436 \\
     --label <id> [--label <id> ...] --reason mirrored
                                     # dry run: supersede the slate labels with
                                     # a reason (0077) and withdraw the
                                     # mission's calibration made from them;
                                     # --apply <fingerprint>, as the owner
+fishsense-services-api retire-slate-project --tenant lab --mission 508 \\
+    --reason 'pool test' [--clear-template] [--allow-completed]
+                                    # dry run: retire the mission's slate
+                                    # Label Studio projects (0092), supersede
+                                    # their placeholders, and clear its slate
+                                    # template; --apply <fingerprint>
 fishsense-services-api system-admin --user <sub> --grant [--apply]
                                     # dry run: may open any tenant, read-only
                                     # until they unlock it (0056)
@@ -76,6 +87,7 @@ import argparse
 import asyncio
 import json
 import re
+import shlex
 import sys
 import uuid
 from collections import Counter
@@ -166,11 +178,23 @@ from fishsense_services_api.slate_template_assignment import (
     apply_assignment,
     plan_assignment,
 )
+from fishsense_services_api.tenant_move import (
+    MovePlan,
+    MoveRefused,
+    apply_move,
+    plan_move,
+)
 from fishsense_services_api.slate_label_retirement import (
     RetirementPlan,
     RetirementRefused,
     apply_retirement,
     plan_retirement,
+)
+from fishsense_services_api.slate_project_retirement import (
+    ProjectRetirementPlan,
+    ProjectRetirementRefused,
+    apply_project_retirement,
+    plan_project_retirement,
 )
 from fishsense_services_api.tenant_stores import TenantStores
 from fishsense_services_api.settings import (
@@ -370,6 +394,54 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FINGERPRINT",
         help="write the plan whose dry run printed this fingerprint",
     )
+    project = commands.add_parser(
+        "retire-slate-project",
+        help="retire a mission's slate Label Studio projects (0092), supersede "
+        "their placeholders, and optionally clear its slate template; a dry run "
+        "by default",
+    )
+    project.add_argument("--tenant", required=True, help="the tenant's slug, or its id")
+    project.add_argument("--mission", required=True, type=int, help="its number")
+    project.add_argument(
+        "--reason", required=True,
+        help="why, e.g. 'pool test'; recorded on the projects and placeholders",
+    )  # fmt: skip
+    project.add_argument(
+        "--clear-template", action="store_true",
+        help="also clear the mission's slate template",
+    )  # fmt: skip
+    project.add_argument(
+        "--allow-completed", action="store_true",
+        help="go ahead although completed labels are live in the projects; they "
+        "stay live (not superseded) but are no longer synced",
+    )  # fmt: skip
+    project.add_argument(
+        "--apply",
+        metavar="FINGERPRINT",
+        help="write the plan whose dry run printed this fingerprint",
+    )
+    move = commands.add_parser(
+        "move-missions",
+        help="move missions, and everything that hangs off them, to another "
+        "tenant; a dry run by default",
+    )
+    move.add_argument("--from", dest="source", required=True,
+                      help="the source tenant's slug, or its id")  # fmt: skip
+    move.add_argument("--to", dest="target", required=True,
+                      help="the target tenant's slug, or its id")  # fmt: skip
+    move.add_argument("--mission", action="append", type=int, default=[],
+                      help="a mission's number; repeatable")  # fmt: skip
+    move.add_argument("--missions-file", type=Path,
+                      help="mission numbers, one per line (# comments)")  # fmt: skip
+    move.add_argument("--source-bucket",
+                      help="the source's bucket (fishsense-tenant-<source slug>)")  # fmt: skip
+    move.add_argument("--target-bucket",
+                      help="the target's bucket (fishsense-tenant-<target slug>)")  # fmt: skip
+    move.add_argument(
+        "--apply",
+        metavar="FINGERPRINT",
+        help="write the move whose dry run printed this fingerprint",
+    )
     backfill = commands.add_parser(
         "backfill-mission-facts",
         help="plan (and with --apply, write) the port, deployment and purpose of "
@@ -482,8 +554,12 @@ async def main(argv: Sequence[str]) -> int:
         return await _backfill_mission_facts(args)
     if args.command == "assign-slate-templates":
         return await _assign_slate_templates(args)
+    if args.command == "move-missions":
+        return await _move_missions(args)
     if args.command == "retire-slate-labels":
         return await _retire_slate_labels(args)
+    if args.command == "retire-slate-project":
+        return await _retire_slate_project(args)
     if args.command == "infer-deployments":
         return await _infer_deployments(args)
     if args.command == "backfill-v1-measurement-inputs":
@@ -860,6 +936,80 @@ def format_retirement_plan(plan: RetirementPlan) -> str:
     return "\n".join(lines)
 
 
+def format_move_plan(plan: MovePlan, source: str, target: str) -> str:
+    """The dry run's report: the missions, the cameras, the rows by table."""
+    lines = [f"move {len(plan.missions)} missions from {source} to {target}:",
+             "  " + " ".join(map(str, plan.missions))]  # fmt: skip
+    if plan.devices_moved:
+        lines.append("cameras moving: " + ", ".join(plan.devices_moved))
+    if plan.devices_split:
+        lines.append(f"cameras moving, with a copy staying in {source}: "
+                     + ", ".join(plan.devices_split))  # fmt: skip
+    lines.append("rows moving:")
+    lines += [f"  {table:<36} {n:>8}" for table, n in plan.rows]
+    if plan.repointed:
+        lines.append(f"rows staying in {source}, pointed at a camera's copy:")
+        lines += [f"  {table:<36} {n:>8}" for table, n in plan.repointed]
+    return "\n".join(lines)
+
+
+def _mission_numbers(args: argparse.Namespace) -> list[int]:
+    numbers = list(args.mission)
+    if args.missions_file is not None:
+        for line in args.missions_file.read_text().splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                numbers.append(int(line))
+    return numbers
+
+
+async def _move_missions(args: argparse.Namespace) -> int:
+    """Dry run unless --apply names the fingerprint of the move reviewed; as
+    the schema owner, across both tenants."""
+    settings = _settings(MigrationSettings)
+    if settings is None:
+        return 2
+    engine = create_async_engine(settings.migration_database_url.get_secret_value())
+    try:
+        source = await _tenant_id(engine, args.source)
+        target = await _tenant_id(engine, args.target)
+        for given, found in ((args.source, source), (args.target, target)):
+            if found is None:
+                print(f"unknown tenant {given!r}", file=sys.stderr)
+                return 1
+        async with engine.connect() as conn:
+            slugs = dict((await conn.execute(text(
+                "SELECT id, slug FROM tenants WHERE id IN (:s, :t)"),
+                {"s": source, "t": target})).all())  # fmt: skip
+        buckets = dict(
+            source_bucket=args.source_bucket or f"fishsense-tenant-{slugs[source]}",
+            target_bucket=args.target_bucket or f"fishsense-tenant-{slugs[target]}",
+        )
+        numbers = _mission_numbers(args)
+        try:
+            if args.apply:
+                async with engine.begin() as conn:
+                    plan = await apply_move(conn, source, target, numbers,
+                                            expect=args.apply, **buckets)  # fmt: skip
+                print(f"applied {args.apply}: moved {len(plan.missions)} missions "
+                      f"from {slugs[source]} to {slugs[target]}")  # fmt: skip
+                return 0
+            async with engine.begin() as conn:
+                plan = await plan_move(conn, source, target, numbers, **buckets)
+        except (PlanChanged, MoveRefused) as error:
+            print(f"nothing written: {error}", file=sys.stderr)
+            return 1
+        print("DRY RUN: nothing written")
+        print(format_move_plan(plan, slugs[source], slugs[target]))
+        listed = (f"--missions-file {args.missions_file}" if args.missions_file
+                  else " ".join(f"--mission {n}" for n in plan.missions))  # fmt: skip
+        print(f"\nto write exactly this move: move-missions --from {args.source} "
+              f"--to {args.target} {listed} --apply {plan.fingerprint}")  # fmt: skip
+        return 0
+    finally:
+        await engine.dispose()
+
+
 async def _retire_slate_labels(args: argparse.Namespace) -> int:
     """Dry run unless --apply names the fingerprint of the plan reviewed; as
     the schema owner."""
@@ -900,6 +1050,81 @@ async def _retire_slate_labels(args: argparse.Namespace) -> int:
             f"{args.tenant} --mission {args.mission} {labels} --reason "
             f"{plan.reason!r} --apply {plan.fingerprint}"
         )
+        return 0
+    finally:
+        await engine.dispose()
+
+
+def format_project_retirement_plan(plan: ProjectRetirementPlan) -> str:
+    """The dry run's report: the projects it retires, the placeholders it
+    supersedes, the completed labels it keeps, and the template."""
+    lines = [f"mission {plan.mission_number}: retire {len(plan.projects)} slate "
+             f"project(s) ({plan.reason}); no row is deleted, no point moved"]  # fmt: skip
+    for project in plan.projects:
+        lines.append(
+            f"  project {project.ls_project_id}  {project.title!r}: "
+            f"{len(project.placeholders)} placeholder(s) superseded, "
+            f"{len(project.completed)} completed kept"
+        )
+        for label in project.completed:
+            lines.append(f"    kept live, no longer synced: slate label {label}")
+    if plan.template_id is None:
+        lines.append("no slate template")
+    else:
+        what = "cleared" if plan.clear_template else "kept"
+        lines.append(
+            f"slate template {plan.template_name!r} ({plan.template_id}): {what}"
+        )
+    return "\n".join(lines)
+
+
+async def _retire_slate_project(args: argparse.Namespace) -> int:
+    """Dry run unless --apply names the fingerprint of the plan reviewed; as
+    the schema owner."""
+    settings = _settings(MigrationSettings)
+    if settings is None:
+        return 2
+    engine = create_async_engine(settings.migration_database_url.get_secret_value())
+    options = {
+        "clear_template": args.clear_template,
+        "allow_completed": args.allow_completed,
+    }
+    try:
+        tenant_id = await _tenant_id(engine, args.tenant)
+        if tenant_id is None:
+            print(f"unknown tenant {args.tenant!r}", file=sys.stderr)
+            return 1
+        try:
+            if args.apply:
+                async with tenant_transaction(engine, tenant_id) as conn:
+                    applied = await apply_project_retirement(
+                        conn, tenant_id, args.mission, args.reason,
+                        expect=args.apply, **options,
+                    )  # fmt: skip
+                print(
+                    f"applied {args.apply}: retired {applied.projects} slate "
+                    f"project(s), superseded {applied.placeholders} placeholder(s)"
+                    + ("; cleared the slate template" if applied.template_cleared
+                       else "")
+                )  # fmt: skip
+                return 0
+            async with tenant_transaction(engine, tenant_id) as conn:
+                plan = await plan_project_retirement(
+                    conn, tenant_id, args.mission, args.reason, **options
+                )
+        except (PlanChanged, ProjectRetirementRefused) as error:
+            print(f"nothing written: {error}", file=sys.stderr)
+            return 1
+        print("DRY RUN: nothing written")
+        print(format_project_retirement_plan(plan))
+        words = ["retire-slate-project", "--tenant", args.tenant,
+                 "--mission", str(args.mission), "--reason", plan.reason]  # fmt: skip
+        if args.clear_template:
+            words.append("--clear-template")
+        if args.allow_completed:
+            words.append("--allow-completed")
+        words += ["--apply", plan.fingerprint]
+        print(f"\nto write exactly this plan: {shlex.join(words)}")
         return 0
     finally:
         await engine.dispose()
