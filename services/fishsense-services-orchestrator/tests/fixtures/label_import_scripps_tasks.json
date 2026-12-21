@@ -1,0 +1,251 @@
+{
+ "head_tail_points": {
+  "id": 139154,
+  "annotations": [
+   {
+    "id": 58476,
+    "completed_by": 2,
+    "result": [
+     {
+      "id": "5nbGxc-2zw",
+      "type": "keypointlabels",
+      "value": {
+       "x": 44.320454446304296,
+       "y": 12.165898617511521,
+       "width": 0.13850142014470093,
+       "keypointlabels": [
+        "Snout"
+       ]
+      },
+      "origin": "manual",
+      "to_name": "img-1",
+      "from_name": "kp-1",
+      "image_rotation": 0,
+      "original_width": 4014,
+      "original_height": 3016
+     },
+     {
+      "id": "MVyCY-2-u3",
+      "type": "keypointlabels",
+      "value": {
+       "x": 47.64448852977712,
+       "y": 55.576036866359445,
+       "width": 0.13850142014470093,
+       "keypointlabels": [
+        "Fork"
+       ]
+      },
+      "origin": "manual",
+      "to_name": "img-1",
+      "from_name": "kp-1",
+      "image_rotation": 0,
+      "original_width": 4014,
+      "original_height": 3016
+     }
+    ],
+    "was_cancelled": false,
+    "ground_truth": false,
+    "created_at": "2025-02-14T09:03:18.542791Z",
+    "updated_at": "2025-02-14T09:03:18.542800Z",
+    "draft_created_at": "2025-02-14T09:03:18.410165Z",
+    "lead_time": 9.758,
+    "prediction": {},
+    "result_count": 2,
+    "unique_id": "5db4ee13-ef52-41cd-b25d-aed0847b04e4",
+    "import_id": null,
+    "last_action": null,
+    "task": 139154,
+    "project": 36,
+    "updated_by": 2,
+    "parent_prediction": null,
+    "parent_annotation": null,
+    "last_created_by": null
+   }
+  ],
+  "drafts": [],
+  "predictions": [],
+  "data": {
+   "img": "https://e4e-nas.ucsd.edu:6021/label_studio/2025-01-29_fs_data/processed_lasers/Lure 1 Depth 1/P1290047.JPG"
+  },
+  "meta": {},
+  "created_at": "2025-02-14T09:00:35.602544Z",
+  "updated_at": "2025-02-14T09:03:18.579334Z",
+  "inner_id": 13,
+  "total_annotations": 1,
+  "cancelled_annotations": 0,
+  "total_predictions": 0,
+  "comment_count": 0,
+  "unresolved_comment_count": 0,
+  "last_comment_updated_at": null,
+  "project": 36,
+  "updated_by": 2,
+  "comment_authors": []
+ },
+ "head_tail_not_a_fish": {
+  "id": 139142,
+  "annotations": [
+   {
+    "id": 58502,
+    "completed_by": 2,
+    "result": [
+     {
+      "id": "ngGj1U4K7-",
+      "type": "choices",
+      "value": {
+       "choices": [
+        "Is not a fish"
+       ]
+      },
+      "origin": "manual",
+      "to_name": "img-1",
+      "from_name": "choice"
+     }
+    ],
+    "was_cancelled": false,
+    "ground_truth": false,
+    "created_at": "2025-02-14T09:14:27.255412Z",
+    "updated_at": "2025-02-14T09:14:27.255422Z",
+    "draft_created_at": null,
+    "lead_time": 3.8,
+    "prediction": {},
+    "result_count": 1,
+    "unique_id": "d05205fe-ba77-4305-9e8f-779e2e3999c3",
+    "import_id": null,
+    "last_action": null,
+    "task": 139142,
+    "project": 36,
+    "updated_by": 2,
+    "parent_prediction": null,
+    "parent_annotation": null,
+    "last_created_by": null
+   }
+  ],
+  "drafts": [],
+  "predictions": [],
+  "data": {
+   "img": "https://e4e-nas.ucsd.edu:6021/label_studio/2025-01-29_fs_data/processed_lasers/Laser Calibration/P1290001.JPG"
+  },
+  "meta": {},
+  "created_at": "2025-02-14T09:00:35.516410Z",
+  "updated_at": "2025-02-14T09:14:27.291552Z",
+  "inner_id": 1,
+  "total_annotations": 1,
+  "cancelled_annotations": 0,
+  "total_predictions": 0,
+  "comment_count": 0,
+  "unresolved_comment_count": 0,
+  "last_comment_updated_at": null,
+  "project": 36,
+  "updated_by": 2,
+  "comment_authors": []
+ },
+ "laser_point": {
+  "id": 136743,
+  "annotations": [
+   {
+    "id": 46201,
+    "completed_by": 2,
+    "result": [
+     {
+      "id": "fn6jVNJhga",
+      "type": "keypointlabels",
+      "value": {
+       "x": 44.38889313895496,
+       "y": 24.168258855712267,
+       "width": 0.20727453911310412,
+       "keypointlabels": [
+        "laser"
+       ]
+      },
+      "origin": "manual",
+      "to_name": "img-1",
+      "from_name": "kp-1",
+      "image_rotation": 0,
+      "original_width": 4014,
+      "original_height": 3016
+     }
+    ],
+    "was_cancelled": false,
+    "ground_truth": false,
+    "created_at": "2025-02-02T20:37:27.367177Z",
+    "updated_at": "2025-02-02T20:37:27.367187Z",
+    "draft_created_at": null,
+    "lead_time": 6.037,
+    "prediction": {},
+    "result_count": 1,
+    "unique_id": "66e8af40-ba69-4912-bfcf-110af0c8680f",
+    "import_id": null,
+    "last_action": null,
+    "task": 136743,
+    "project": 34,
+    "updated_by": 2,
+    "parent_prediction": null,
+    "parent_annotation": null,
+    "last_created_by": null
+   }
+  ],
+  "drafts": [],
+  "predictions": [],
+  "data": {
+   "img": "https://e4e-nas.ucsd.edu:6021/label_studio/2025-01-29_fs_data/processed_lasers/Lure 1 Depth 1/P1290047.JPG"
+  },
+  "meta": {},
+  "created_at": "2025-02-02T20:29:41.018039Z",
+  "updated_at": "2025-02-02T20:37:27.397947Z",
+  "inner_id": 1,
+  "total_annotations": 1,
+  "cancelled_annotations": 0,
+  "total_predictions": 0,
+  "comment_count": 0,
+  "unresolved_comment_count": 0,
+  "last_comment_updated_at": null,
+  "project": 34,
+  "updated_by": 2,
+  "comment_authors": []
+ },
+ "laser_empty": {
+  "id": 136786,
+  "annotations": [
+   {
+    "id": 46284,
+    "completed_by": 2,
+    "result": [],
+    "was_cancelled": false,
+    "ground_truth": false,
+    "created_at": "2025-02-02T20:51:18.349702Z",
+    "updated_at": "2025-02-02T20:51:18.349711Z",
+    "draft_created_at": null,
+    "lead_time": 7.436,
+    "prediction": {},
+    "result_count": 0,
+    "unique_id": "7be4b506-bf07-474f-9cd3-6342eb678390",
+    "import_id": null,
+    "last_action": null,
+    "task": 136786,
+    "project": 34,
+    "updated_by": 2,
+    "parent_prediction": null,
+    "parent_annotation": null,
+    "last_created_by": null
+   }
+  ],
+  "drafts": [],
+  "predictions": [],
+  "data": {
+   "img": "https://e4e-nas.ucsd.edu:6021/label_studio/2025-01-29_fs_data/processed_lasers/Lure 1 Depth 2/P1290210.JPG"
+  },
+  "meta": {},
+  "created_at": "2025-02-02T20:29:41.216068Z",
+  "updated_at": "2025-02-02T20:51:18.381901Z",
+  "inner_id": 44,
+  "total_annotations": 1,
+  "cancelled_annotations": 0,
+  "total_predictions": 0,
+  "comment_count": 0,
+  "unresolved_comment_count": 0,
+  "last_comment_updated_at": null,
+  "project": 34,
+  "updated_by": 2,
+  "comment_authors": []
+ }
+}
