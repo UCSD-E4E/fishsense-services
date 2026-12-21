@@ -150,6 +150,11 @@ LABELED_FISH_MODELS = (
     "Gray Anthias",
     "Purple Angel",
     "Yellow Anthias",
+    # The 2025-01-29 Scripps Pier lures (migration 0094, 2026-12-21).
+    "Green Stickbait",
+    "Gold Minnow",
+    "Blue Swimbait",
+    "Clear Shrimp",
 )
 
 # Stage-9 marker: the frame shows the slate with the laser on it.

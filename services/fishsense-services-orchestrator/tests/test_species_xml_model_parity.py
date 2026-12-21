@@ -154,3 +154,15 @@ def test_the_path_parity_check_would_notice_a_renamed_parent():
         for path in _xml_calibration_target_paths()
     )
     assert "Calibration Targets, Box" in _xml_calibration_target_paths()
+
+
+def test_the_scripps_pier_lures_are_labelable():
+    """The four lures of the 2025-01-29 Scripps Pier experiment (missions
+    545-557), named in words rather than their photo numbers (the owner,
+    2026-12-21). Their lengths are reference rows (migration 0094)."""
+    assert {
+        "Green Stickbait",
+        "Gold Minnow",
+        "Blue Swimbait",
+        "Clear Shrimp",
+    } <= set(_xml_fish_models())

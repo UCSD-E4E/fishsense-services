@@ -14,7 +14,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from fishsense_services_contracts import PROCESSOR_GPU_TASK_QUEUE
+from fishsense_services_contracts import PROCESSOR_GPU_TASK_QUEUE, taxonomy
 from fishsense_services_contracts.headtail_keypoints import (
     KeypointFrame,
     KeypointFramesInput,
@@ -40,7 +40,9 @@ from fishsense_services_orchestrator.species_models.workflow import (
 def test_every_fish_model_leaf_is_a_class_with_its_own_prompts():
     cands = model_candidates()
     assert {c.choice for c in cands} == {f"Fish Model, {k}" for k in MODEL_DESCRIPTIONS}
-    assert len(cands) == 7 and all(len(c.prompts) == 4 for c in cands)
+    assert len(cands) == len(taxonomy.LABELED_FISH_MODELS) and all(
+        len(c.prompts) == 4 for c in cands
+    )
     assert all("plastic" in " ".join(c.prompts) for c in cands)
     # no environment cue: models turn up outside the pool too
     assert not any(w in p for c in cands for p in c.prompts for w in ("pool", "reef"))
@@ -131,7 +133,7 @@ async def test_a_mission_is_scored_with_both_candidate_sets_and_returns_every_re
         ReplaySpeciesModelsForMissionWorkflow.run, TARGET, pages=((3, 1), (2, 0))
     )
     assert (len(r.results), r.unavailable, r.no_gpu) == (5, 1, False)
-    assert ("candidates", 13, 7) in EVENTS
+    assert ("candidates", 13, len(taxonomy.LABELED_FISH_MODELS)) in EVENTS
 
 
 async def test_only_a_real_gpu_scores():

@@ -165,3 +165,17 @@ def test_slate_branch_offers_the_not_in_list_sentinel(root):
         f"{taxonomy.SLATE_NOT_IN_LIST_LEAF!r} so an unidentifiable slate "
         "has an honest answer"
     )
+
+
+def test_calibration_targets_offer_both_checkerboards(root):
+    """A board's leaf is the join key for `calibration_targets.name`: species
+    sync sets a mission's board from it. The 2025-01-29 Scripps Pier mission
+    was shot against the calib.io board (migration 0093); offered only the
+    E4E leaf, a labeler would pick it and give the mission the wrong pitch."""
+    branch = None
+    for child in root.findall(".//Taxonomy[@name='species']/Choice"):
+        if child.get("value") == "Calibration Targets":
+            branch = child
+    assert branch is not None, "Calibration Targets top-level Choice missing"
+    leaves = {c.get("value") for c in branch.findall("Choice")}
+    assert {"E4E Checkerboard", "calib.io 18x25 30 mm"} <= leaves
