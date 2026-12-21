@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.91.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.90.0...v0.91.0) (2026-12-21)
+
+
+### Features
+
+* **ops:** import a Label Studio JSON export's labels into a tenant ([d23ca65](https://github.com/UCSD-E4E/fishsense-services/commit/d23ca65ab000fb3842118e640453c1e36356a0c5))
+
 ## [0.90.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.89.0...v0.90.0) (2026-12-21)
 
 
