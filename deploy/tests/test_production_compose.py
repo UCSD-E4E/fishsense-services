@@ -279,6 +279,16 @@ def test_the_cert_sync_timer_restarts_the_compose_container():
     assert f"start --attach {name}" in timer
 
 
+def test_the_cert_sync_timer_requires_the_stack():
+    """The container exists only while fishsense.service is up, and After=
+    alone orders nothing the timer didn't queue itself. Without Requires= a
+    boot-time catch-up run raced (and, when the stack never started, failed on)
+    a missing container: 2026-12-19."""
+    timer = (INCUS / "cert-sync-timer.nix").read_text()
+    assert 'requires = ["fishsense.service"];' in timer
+    assert 'after = ["fishsense.service"];' in timer
+
+
 # --- secrets --------------------------------------------------------------------------
 
 
