@@ -38,9 +38,15 @@ SPECIES_PROJECT_TITLE_SUFFIX = "Species Labeling"
 #   - Slate branch expanded with H-Slate, Tic-Tac-Toe 1..6, V-Slate 1..4.
 #   - Fish Model branch added; its choices were replaced wholesale on
 #     2026-07-21 with the current model set (Weasly Fish, Snook, Grouper,
-#     Shark, Gray Anthias, Purple Angel, Yellow Anthias).
+#     Shark, Gray Anthias, Purple Angel, Yellow Anthias). The four lures of
+#     the 2025-01-29 Scripps Pier experiment were added 2026-12-21 (Green
+#     Stickbait, Gold Minnow, Blue Swimbait, Clear Shrimp; migration 0094),
+#     named in words rather than by their photo numbers (the owner).
 #   - `Calibration Targets` top-level branch added 2026-07-21 (Ruler,
-#     E4E Checkerboard); `Box` added 2026-09-07 (0.15 m). The branch is
+#     E4E Checkerboard); `Box` added 2026-09-07 (0.15 m); `calib.io 18x25
+#     30 mm` added 2026-12-21 (migration 0093): a board's leaf is the
+#     `calibration_targets.name` species sync sets the mission's board from,
+#     so a board offered no leaf gets labeled as the E4E one. The branch is
 #     MIXED — Ruler and Box are rigid known-length targets and grade through
 #     the same `Fish.name` join as the fish models, while E4E Checkerboard
 #     spans no single head/tail distance and is deliberately unmeasurable.
@@ -117,11 +123,16 @@ SPECIES_LABELING_CONFIG_XML = """\
       <Choice value="Gray Anthias"/>
       <Choice value="Purple Angel"/>
       <Choice value="Yellow Anthias"/>
+      <Choice value="Green Stickbait"/>
+      <Choice value="Gold Minnow"/>
+      <Choice value="Blue Swimbait"/>
+      <Choice value="Clear Shrimp"/>
     </Choice>
     <Choice value="Calibration Targets">
       <Choice value="Ruler"/>
       <Choice value="Box"/>
       <Choice value="E4E Checkerboard"/>
+      <Choice value="calib.io 18x25 30 mm"/>
     </Choice>
   </Taxonomy>
 

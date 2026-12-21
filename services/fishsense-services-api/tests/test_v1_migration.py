@@ -73,6 +73,20 @@ async def v2_template(server, owner_url) -> str:
     """v2 migrated to head, once; each test clones it."""
     name = _create(server, "v2tmpl")
     await upgrade(_url(owner_url, name), app_role=APP_ROLE)
+    # In prod the copy ran at the cutover (2026-10-05), before v2 seeded any
+    # reference row of its own (the calib.io board, 0093; the Scripps Pier
+    # lures, 0094), so those took numbers past v1's. Here they come first:
+    # move them past any v1 id, or a v1 row's number (its v1 id) is taken
+    # and its copy dropped as a conflict.
+    engine = create_engine(_url(owner_url, name))
+    with engine.begin() as conn:
+        for table in ("calibration_targets", "fish_model_references"):
+            conn.execute(
+                text(
+                    f"UPDATE {table} SET number = number + 1000000 WHERE v1_id IS NULL"
+                )
+            )
+    engine.dispose()
     return name
 
 
@@ -88,6 +102,11 @@ def v2(server, owner_url, v2_template) -> Iterator[Engine]:
     engine = create_engine(_url(owner_url, _create(server, "v2", v2_template)))
     yield engine
     engine.dispose()
+
+
+#: Fish models v2 seeds by migration (0094's Scripps Pier lures), which no
+#: v1 holds: left out of the comparisons with v1.
+V2_SEEDED_MODELS = ("Green Stickbait", "Gold Minnow", "Blue Swimbait", "Clear Shrimp")
 
 
 def _run(v1: Engine, v2: Engine):
@@ -150,16 +169,18 @@ def test_reference_data_arrives_versioned_and_by_key(v1, v2):
     assert _rows(
         v2,
         "SELECT name, interior_rows, interior_cols, pitch_x_m, pitch_y_m, v1_id "
-        "FROM calibration_targets",
+        # v2's own targets (0093's calib.io board) are seeded by migration.
+        "FROM calibration_targets WHERE v1_id IS NOT NULL",
     ) == [("E4E Checkerboard", 10, 14, 0.04217, 0.04217, 1)]
     assert _rows(
         v2,
-        "SELECT name, known_length_m FROM current_fish_model_references ORDER BY name",
+        "SELECT name, known_length_m FROM current_fish_model_references "
+        f"WHERE name NOT IN {V2_SEEDED_MODELS} ORDER BY name",
     ) == [("Ruler", 0.3429), ("Weasly Fish", 0.313)]
-    assert _rows(v2, "SELECT name FROM fish_models ORDER BY name") == [
-        ("Ruler",),
-        ("Weasly Fish",),
-    ]
+    assert _rows(
+        v2,
+        f"SELECT name FROM fish_models WHERE name NOT IN {V2_SEEDED_MODELS} ORDER BY name",
+    ) == [("Ruler",), ("Weasly Fish",)]
     assert _rows(v2, "SELECT scientific_name, v1_id FROM species") == [
         ("Lachnolaimus maximus", 1)
     ]

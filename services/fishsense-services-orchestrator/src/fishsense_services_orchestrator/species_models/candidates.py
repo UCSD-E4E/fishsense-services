@@ -30,6 +30,10 @@ MODEL_DESCRIPTIONS = {
     "Gray Anthias": "a plastic model of a gray anthias",
     "Purple Angel": "a plastic model of a purple angelfish",
     "Yellow Anthias": "a plastic model of a yellow anthias",
+    "Green Stickbait": "a green and blue fishing lure",
+    "Gold Minnow": "a gold minnow fishing lure",
+    "Blue Swimbait": "a soft plastic swimbait fishing lure",
+    "Clear Shrimp": "a clear soft plastic shrimp fishing lure",
 }
 MODEL_PROMPT_TEMPLATES = (
     "a photo of {d}",

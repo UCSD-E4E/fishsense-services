@@ -33,6 +33,7 @@ from sqlalchemy import Engine, create_engine, text
 
 from research_seed import RESEARCH_PASSWORD, RESEARCH_SEARCH_PATH
 from test_v1_migration import (  # noqa: F401  (fixtures)
+    V2_SEEDED_MODELS,
     _run,
     server,
     v1,
@@ -82,6 +83,12 @@ TABLES_LEFT_OUT = {
 #: Columns a view adds beyond the fixture's v1 schema: v1 gained them after the
 #: 2026-09-25 dump the fixture is (fishsense-lite #932, `superseded_reason`).
 ADDED = {"laserlabel": {"superseded_reason"}}
+#: Rows v2 seeds by migration, which no v1 holds: the research view serves
+#: them (they are boards in use), so they are left out of the v1 comparison.
+V2_SEEDED = {
+    "calibrationtarget": "name <> 'calib.io 18x25 30 mm'",
+    "fishmodelreference": f"name NOT IN {V2_SEEDED_MODELS}",
+}
 #: v1's JSON columns: still `json`, so `->>`, `::jsonb` and `::text` behave.
 JSON_COLUMNS = {
     ("cameraintrinsics", "camera_matrix"),
@@ -486,7 +493,8 @@ def test_every_v1_table_view_returns_v1s_rows(migrated):
         added = ADDED.get(table, set())
         shared = ", ".join(f'"{c}"' for c in columns if c not in added)
         sql = f'SELECT {shared} FROM "{table}"'
-        in_v1, in_v2 = _query(v1, sql), _query(research, sql)
+        v1_rows = f"{sql} WHERE {V2_SEEDED[table]}" if table in V2_SEEDED else sql
+        in_v1, in_v2 = _query(v1, sql), _query(research, v1_rows)
         assert in_v2 == in_v1, table
         compared += len(in_v1[1])
 
@@ -558,3 +566,14 @@ def test_v1s_nulls_arrive_as_v2s_defaults(v1, v2, research_login):
         research.dispose()
 
     assert got == [[("LOW", False)], [(True,)], [(False, False)]]
+
+
+def test_the_research_view_serves_v2s_own_calibration_targets(migrated):
+    """0093's calib.io board is no v1 row, but it is a board in use."""
+    _, research = migrated
+    _, rows = _query(
+        research,
+        'SELECT name, "rows", cols, square_size_m FROM calibrationtarget '
+        "WHERE name = 'calib.io 18x25 30 mm'",
+    )
+    assert rows == [("calib.io 18x25 30 mm", 17, 24, 0.03)]
