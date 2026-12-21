@@ -57,6 +57,10 @@ from fishsense_services_contracts.object_store import (
 from fishsense_services_contracts.renders import render_key
 from fishsense_services_api.renders_store import RenderAt
 from fishsense_services_contracts.species_prediction import SpeciesPredictionResult
+from fishsense_services_api.regional_species import SpeciesList
+from fishsense_services_orchestrator.species_predict.candidates import (
+    species_candidates,
+)
 from fishsense_services_orchestrator.automatic_results.activities import (
     AutomaticResultsActivities,
     AutomaticTarget,
@@ -67,6 +71,8 @@ MISSION = uuid.uuid4()
 TARGET = AutomaticTarget(TENANT_A, MISSION)
 K = [[3000.0, 0.0, 2048.0], [0.0, 3000.0, 1536.0], [0.0, 0.0, 1.0]]
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
+#: A mission in no region: the targets alone (0085).
+NO_REGION = SpeciesList(None, [])
 
 
 class _Catalog:
@@ -204,7 +210,7 @@ async def test_with_species_off_the_cohort_has_no_species_work():
 
 
 async def test_with_species_off_there_are_no_species_images():
-    catalog = _Catalog(automatic_species_captures=[
+    catalog = _Catalog(automatic_species_list=NO_REGION, automatic_species_captures=[
         AutomaticSpeciesCapture(uuid.uuid4(), "cc" * 16, True, uuid.uuid4(),
                                 [1, 2, 30, 40], False, 1, CAMERA),
     ])  # fmt: skip
@@ -411,7 +417,7 @@ async def test_species_are_cropped_by_the_automatic_mask_from_its_render():
     ht = uuid.uuid4()
     a, b = uuid.uuid4(), uuid.uuid4()
     old_camera = uuid.uuid4()
-    catalog = _Catalog(automatic_species_captures=[
+    catalog = _Catalog(automatic_species_list=NO_REGION, automatic_species_captures=[
         AutomaticSpeciesCapture(a, "cc" * 16, True, ht, [1, 2, 30, 40], False,
                                 AUTOMATIC_JPEG_RENDER_VERSION, CAMERA),
         AutomaticSpeciesCapture(b, "ee" * 16, True, uuid.uuid4(), [1, 2, 3, 4],
@@ -439,7 +445,7 @@ async def test_a_capture_whose_named_render_is_not_recorded_fails_the_species_st
     did not exist) -- which would hold its mission in the cohort for good.
     Failed, it is a strike, and visible."""
     c = uuid.uuid4()
-    catalog = _Catalog(automatic_species_captures=[
+    catalog = _Catalog(automatic_species_list=NO_REGION, automatic_species_captures=[
         AutomaticSpeciesCapture(c, "cc" * 16, True, uuid.uuid4(), [1, 2, 30, 40],
                                 False, 1, CAMERA),
     ])  # fmt: skip
@@ -452,16 +458,57 @@ async def test_a_capture_whose_named_render_is_not_recorded_fails_the_species_st
     assert error.value.type == "AutomaticRenderMissing" and error.value.non_retryable
 
 
-async def test_a_species_outside_the_candidates_is_refused():
-    catalog = _Catalog(persist_automatic_species=1)
-    bad = SpeciesPredictionResult(
+def _species(choice):
+    return SpeciesPredictionResult(
         capture_id=uuid.uuid4(), headtail_prediction_id=uuid.uuid4(),
-        status="predicted", predicted_choice="Fish, Nemo (Amphiprion nemo)",
-        top1_probability=0.9, margin=0.5, predictor_version=1, model_id="m",
+        status="predicted", predicted_choice=choice, top1_probability=0.9,
+        margin=0.5, predictor_version=1, model_id="m",
     )  # fmt: skip
+
+
+KEYS = SpeciesList("Florida Keys, USA", [
+    ("Bluehead Wrasse", "Thalassoma bifasciatum"),
+    ("Hogfish", "Lachnolaimus maximus"),  # a target too
+    ("Nurse Shark", "Ginglymostoma cirratum"),
+])  # fmt: skip
+NURSE_SHARK = "Fish, Nurse Shark (Ginglymostoma cirratum)"
+
+
+@pytest.mark.parametrize("region", [NO_REGION, KEYS])
+async def test_a_species_outside_the_candidates_is_refused(region):
+    catalog = _Catalog(persist_automatic_species=1, automatic_species_list=region)
+    bad = _species("Fish, Nemo (Amphiprion nemo)")
     with pytest.raises(ApplicationError):
         await _run(_acts(catalog).persist_automatic_species, TARGET, [bad])
-    assert catalog.calls == []
+    assert "persist_automatic_species" not in [name for name, _, _ in catalog.calls]
+
+
+async def test_a_mission_in_a_region_is_offered_its_fish_after_the_targets():
+    """Regional species (0085; the owner, 2026-10-30): BioCLIP may also name
+    the fish commonly recorded where the mission was, so a fish that is no
+    target is not forced into one's name. The targets keep their own
+    choices, and a region's fish that is one is not offered twice."""
+    catalog = _Catalog(automatic_species_captures=[], automatic_species_list=KEYS)
+
+    got = await _run(_acts(catalog).resolve_automatic_species_inputs, TARGET)
+
+    targets = species_candidates()
+    assert got.candidates[: len(targets)] == targets
+    assert [(c.choice, c.scientific_name) for c in got.candidates[len(targets):]] == [
+        ("Fish, Bluehead Wrasse (Thalassoma bifasciatum)", "Thalassoma bifasciatum"),
+        (NURSE_SHARK, "Ginglymostoma cirratum"),
+    ]  # fmt: skip
+
+
+async def test_a_regions_fish_is_persisted_only_where_it_was_offered():
+    keys = _Catalog(persist_automatic_species=1, automatic_species_list=KEYS)
+    assert await _run(_acts(keys).persist_automatic_species, TARGET,
+                      [_species(NURSE_SHARK)]) == 1  # fmt: skip
+
+    nowhere = _Catalog(persist_automatic_species=1, automatic_species_list=NO_REGION)
+    with pytest.raises(ApplicationError):
+        await _run(_acts(nowhere).persist_automatic_species, TARGET,
+                   [_species(NURSE_SHARK)])  # fmt: skip
 
 
 # -- calibration and lengths ------------------------------------------------------
@@ -763,8 +810,8 @@ def test_the_api_repeats_the_window_and_the_cut_mask_version():
     assert api.CUT_MASK_FIX_VERSION == AUTOMATIC_HEADTAIL_PREDICTOR_VERSION == 4
 
 
-async def test_the_dots_colour_reaches_the_row():
-    """Contract v22 (2026-10-25): the processor sends the colour it read off
+async def test_the_dots_color_reaches_the_row():
+    """Contract v22 (2026-10-25): the processor sends the color it read off
     the dot, and the row keeps it."""
     written = []
     catalog = _Catalog(
@@ -884,7 +931,8 @@ async def test_with_its_switch_on_the_store_says_whether_it_is_owed():
     acts = _acts(catalog, slate_pose_enabled=True)
     assert await _run(acts.automatic_slate_pose_owed, TARGET) is True
     assert catalog.calls[-1] == ("automatic_slate_pose_owed", (TENANT_A, MISSION),
-                                 {"version": SLATE_POSE_CALIBRATION_VERSION})  # fmt: skip
+                                 {"version": SLATE_POSE_CALIBRATION_VERSION,
+                                  "aim": 0})  # fmt: skip
 
 
 async def test_the_cohort_owes_the_slate_pose_only_with_its_switch_on():
@@ -932,3 +980,111 @@ async def test_a_slate_pose_is_written_with_its_template_and_the_frames_it_posed
     other = report.model_copy(update={"mission_id": uuid.uuid4()})
     with pytest.raises(ApplicationError):
         await _run(acts.persist_automatic_slate_pose, TARGET, plan, other, template, [])
+
+
+async def _persisted_pose(report):
+    camera, template = uuid.uuid4(), uuid.uuid4()
+    catalog = _Catalog(
+        automatic_calibration_inputs=AutomaticCalibrationInputs(camera, K, [], []),
+        persist_automatic_calibration=lambda t, d, row: uuid.uuid4(),
+    )
+    acts = _acts(catalog, slate_pose_enabled=True)
+    plan = await _run(acts.resolve_automatic_calibration_inputs, TARGET)
+    await _run(acts.persist_automatic_slate_pose, TARGET, plan, report, template, [])
+    return catalog.calls[-1][1][2]
+
+
+async def test_a_slate_pose_is_written_with_its_error_bar():
+    from fishsense_services_contracts.calibration_v3 import CalibrationV3Report
+
+    row = await _persisted_pose(CalibrationV3Report(
+        mission_id=MISSION, size_source="pose", outcome="accepted",
+        laser_position=[0.1, 0, 0], laser_axis=[0, 0, 1], frames_used=2,
+        scale_sd=0.021, scale_sd_by_range=[[1.0, 0.018], [2.0, 0.021]],
+    ))  # fmt: skip
+    assert row.scale_sd == 0.021
+    assert row.scale_sd_by_range == [[1.0, 0.018], [2.0, 0.021]]
+
+
+async def test_a_refused_slate_pose_carries_no_error_bar():
+    """v3's check refuses a fit it disagrees with; the report keeps the
+    fit's SD, which a refusal does not carry (0079's check)."""
+    from fishsense_services_contracts.calibration_v3 import CalibrationV3Report
+
+    row = await _persisted_pose(CalibrationV3Report(
+        mission_id=MISSION, size_source="pose", outcome="refused",
+        refusal_reason="fit_disagrees_with_mission", frames_used=5,
+        scale_sd=0.03, scale_sd_by_range=[[1.0, 0.03]],
+    ))  # fmt: skip
+    assert (row.outcome, row.scale_sd, row.scale_sd_by_range) == ("refused", None, None)
+
+
+# -- the checked borrow (0082) ---------------------------------------------------------
+
+
+def _borrow_candidate():
+    from fishsense_services_api.calibration_borrow import BorrowCandidate
+
+    return BorrowCandidate(lender_id=uuid.uuid4(), laser_position=[0.0, -0.1, 0.0],
+                           laser_axis=[0.03, 0.03, 0.999], line_px=3.5)  # fmt: skip
+
+
+async def test_the_borrow_candidate_crosses_the_wire_as_the_api_gave_it():
+    from fishsense_services_orchestrator.automatic_results.activities import (
+        AutomaticBorrowCandidate,
+    )
+
+    found = _borrow_candidate()
+    catalog = _Catalog(automatic_borrow_candidate=found)
+
+    got = await _run(_acts(catalog).automatic_borrow_candidate, TARGET)
+
+    assert got == AutomaticBorrowCandidate(**vars(found))
+    assert catalog.calls[-1] == ("automatic_borrow_candidate", (TENANT_A, MISSION),
+                                 {"aim": 0})  # fmt: skip
+    assert await _run(_acts(_Catalog()).automatic_borrow_candidate, TARGET) is None
+
+
+async def test_the_checks_verdict_is_written_for_the_candidate_it_checked():
+    from fishsense_services_api.calibration_borrow import BorrowCheck
+    from fishsense_services_contracts.calibration_borrow import BorrowCheckReport
+    from fishsense_services_orchestrator.automatic_results.activities import (
+        AutomaticBorrowCandidate,
+    )
+
+    found = _borrow_candidate()
+    candidate = AutomaticBorrowCandidate(**vars(found))
+    posed = [uuid.uuid4()]
+    report = BorrowCheckReport(mission_id=MISSION, lender_id=found.lender_id,
+                               outcome="accepted", depth_ratio=-0.02, holds=1,
+                               points=1, capture_ids=posed)  # fmt: skip
+    catalog = _Catalog(persist_automatic_borrow=uuid.uuid4())
+
+    await _run(_acts(catalog).persist_automatic_borrow, TARGET, candidate, report)
+
+    name, args, kwargs = catalog.calls[-1]
+    assert (name, args[:2], kwargs) == ("persist_automatic_borrow",
+                                        (TENANT_A, MISSION), {"aim": 0})  # fmt: skip
+    assert args[2] == found
+    assert args[3] == BorrowCheck(outcome="accepted", depth_ratio=-0.02, holds=1,
+                                  capture_ids=posed)  # fmt: skip
+
+
+@pytest.mark.parametrize("wrong", ["mission", "lender"])
+async def test_a_check_of_another_mission_or_lender_is_refused(wrong):
+    from fishsense_services_contracts.calibration_borrow import BorrowCheckReport
+    from fishsense_services_orchestrator.automatic_results.activities import (
+        AutomaticBorrowCandidate,
+    )
+
+    candidate = AutomaticBorrowCandidate(**vars(_borrow_candidate()))
+    report = BorrowCheckReport(
+        mission_id=uuid.uuid4() if wrong == "mission" else MISSION,
+        lender_id=uuid.uuid4() if wrong == "lender" else candidate.lender_id,
+        outcome="accepted", depth_ratio=0.0, holds=1, points=1,
+    )  # fmt: skip
+    catalog = _Catalog()
+
+    with pytest.raises(ApplicationError, match="borrow check"):
+        await _run(_acts(catalog).persist_automatic_borrow, TARGET, candidate, report)
+    assert not catalog.calls

@@ -240,6 +240,7 @@ async def test_every_operation_has_an_explicit_operation_id(offline_client):
         "create_my_token",
         "get_automatic_frame",
         "get_automatic_mask",
+        "get_dataset_regions",
         "get_deployment",
         "get_me",
         "get_mission",
@@ -248,6 +249,8 @@ async def test_every_operation_has_an_explicit_operation_id(offline_client):
         "get_my_membership",
         "get_my_skills",
         "get_observation",
+        "get_phone_measurement",
+        "get_phone_measurement_mask",
         "get_public_summary",
         "get_tenant_regions",
         "get_tenant_summary",
@@ -278,3 +281,14 @@ async def test_every_operation_has_an_explicit_operation_id(offline_client):
         "set_mission_purpose",
         "unlock_tenant",
     ]
+
+
+async def test_the_laser_colors_list_is_spelled_american(offline_client):
+    """The owner, 2026-10-26: American spelling, names included. The list
+    shipped (#419) as `MissionLaserColoursView`, "List Laser Colors"."""
+    spec = (await offline_client.get("/openapi.json")).json()
+    operation = spec["paths"]["/tenants/{slug}/laser-colors"]["get"]
+    response = operation["responses"]["200"]["content"]["application/json"]
+
+    assert operation["summary"] == "List Laser Colors"
+    assert response["schema"]["items"]["$ref"].endswith("/MissionLaserColorsView")

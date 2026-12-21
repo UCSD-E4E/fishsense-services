@@ -24,6 +24,7 @@ from sqlalchemy import (
     Identity,
     Integer,
     MetaData,
+    SmallInteger,
     Text,
     UniqueConstraint,
     Uuid,
@@ -176,6 +177,57 @@ class Species(Base):
     v1_id: Mapped[int | None] = _v1_id()
     number: Mapped[int] = _number()
     created_at: Mapped[datetime] = _created_at()
+
+
+class SpeciesLengthReference(Base):
+    """A species' published maximum and its typical log length in our
+    automatic lengths (0084, `species_length`): global, written only by the
+    migration."""
+
+    __tablename__ = "species_length_references"
+    __table_args__ = (
+        CheckConstraint("max_length_m > 0", name="species_length_references_max_check"),
+        CheckConstraint("log_mad > 0", name="species_length_references_mad_check"),
+    )
+
+    scientific_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    max_length_m: Mapped[float] = mapped_column(Double)
+    max_length_source: Mapped[str] = mapped_column(Text)
+    log_median: Mapped[float | None] = mapped_column(Double)
+    log_mad: Mapped[float | None] = mapped_column(Double)
+    typical_n: Mapped[int | None] = mapped_column(Integer)
+    typical_derived_on: Mapped[date | None] = mapped_column(Date)
+
+
+class RegionalSpecies(Base):
+    """A fish commonly recorded in a broad region, which BioCLIP may name
+    there (0085, `regional_species`): global, written only by the migration."""
+
+    __tablename__ = "regional_species"
+    __table_args__ = (
+        CheckConstraint("rank > 0", name="regional_species_rank_check"),
+        UniqueConstraint("region", "rank"),
+    )
+
+    region: Mapped[str] = mapped_column(Text, primary_key=True)
+    scientific_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    rank: Mapped[int] = mapped_column(Integer)
+    common_name: Mapped[str] = mapped_column(Text)
+    aphia_id: Mapped[int] = mapped_column(Integer)
+    obis_records: Mapped[int] = mapped_column(Integer)
+
+
+class RegionalSpeciesAddition(Base):
+    """A fish a region's 0085 list lacks, added by hand with its source, which
+    the phone species run offers there (0090); global, written only by the
+    migration."""
+
+    __tablename__ = "regional_species_additions"
+
+    region: Mapped[str] = mapped_column(Text, primary_key=True)
+    scientific_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    common_name: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
 
 
 class CalibrationTarget(Base):
@@ -1314,7 +1366,7 @@ class LabelStudioProject(Base):
     ls_project_id: Mapped[int] = mapped_column(Integer)
     title: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
-    #: Retired on purpose, and why (0079): not synced, not found or recorded
+    #: Retired on purpose, and why (0091): not synced, not found or recorded
     #: again as its mission's project.
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retired_reason: Mapped[str | None] = mapped_column(Text)
@@ -1360,7 +1412,7 @@ class AutomaticHeadTailPrediction(Base):
     laser_confidence: Mapped[float | None] = mapped_column(Double)
     laser_predictor_version: Mapped[int | None] = mapped_column(Integer)
     laser_checkpoint: Mapped[str | None] = mapped_column(Text)
-    #: The dot's colour, ``red`` or ``green``, and how clearly (0072).
+    #: The dot's color, ``red`` or ``green``, and how clearly (0072).
     laser_color: Mapped[str | None] = mapped_column(Text)
     laser_color_margin: Mapped[float | None] = mapped_column(Double)
     head_x: Mapped[float | None] = mapped_column(Double)
@@ -1394,6 +1446,16 @@ class AutomaticLaserCalibration(Base):
         UniqueConstraint("tenant_id", "id"),
         _fk(("tenant_id", "mission_id"), "missions"),
         _fk(("tenant_id", "camera_calibration_id"), "camera_calibrations"),
+        _fk(("tenant_id", "borrowed_from"), "automatic_laser_calibrations"),
+        # A mission's current row per method and aim, by lookup (0086).
+        Index(
+            "automatic_laser_calibrations_current_idx",
+            "tenant_id",
+            "mission_id",
+            "method",
+            "aim",
+            "seq",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _id()
@@ -1429,6 +1491,18 @@ class AutomaticLaserCalibration(Base):
     slate_template_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("slate_templates.id")
     )
+    #: The lengths' scale SD on an accepted fit (0.02 = 2%; 0079).
+    scale_sd: Mapped[float | None] = mapped_column(Double)
+    #: That SD at each range, ``[[range m, SD], ...]`` (0080).
+    scale_sd_by_range: Mapped[list | None] = mapped_column(JSONB)
+    #: The laser aim it calibrates: 0, or 1 after a recorded move (0081).
+    aim: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    #: A ``borrowed`` row's lender row, how far its beam runs off the aim's
+    #: dot line, and the check on the aim's posed slates (0082).
+    borrowed_from: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    borrow_line_px: Mapped[float | None] = mapped_column(Double)
+    borrow_depth_ratio: Mapped[float | None] = mapped_column(Double)
+    borrow_holds: Mapped[int | None] = mapped_column(Integer)
 
 
 class AutomaticSpeciesPrediction(Base):
@@ -1459,6 +1533,10 @@ class AutomaticSpeciesPrediction(Base):
     margin: Mapped[float | None] = mapped_column(Double)
     top5: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = _created_at()
+    #: The list it chose from (0085): its mission's region, and the lists'
+    #: version.
+    species_region: Mapped[str | None] = mapped_column(Text)
+    species_list_version: Mapped[int | None] = mapped_column(Integer)
 
 
 class AutomaticMeasurement(Base):
@@ -1548,9 +1626,9 @@ class AutomaticKeypointPrediction(Base):
 
 
 class AutomaticLaserColourReading(Base):
-    """An automatic dot's colour read off its render after the fact (0076):
+    """An automatic dot's color read off its render after the fact (0076):
     the backfill of dots predicted before contract v22; append-only, and
-    never over the dot's own colour."""
+    never over the dot's own color."""
 
     __tablename__ = "automatic_laser_colour_readings"
     __table_args__ = (
@@ -1871,6 +1949,96 @@ class MaskRegeneration(Base):
     tail_x: Mapped[float | None] = mapped_column(Double)
     tail_y: Mapped[float | None] = mapped_column(Double)
     prediction_mask_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class PhoneMeasurement(Base):
+    """A phone capture measured on the server as FishSense Mobile measures
+    it, or why not (0088); unvalidated, never a `measurements` row;
+    append-only."""
+
+    __tablename__ = "phone_measurements"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        _fk(("tenant_id", "capture_id"), "captures"),
+        Index(None, "tenant_id", "capture_id", "seq"),
+        CheckConstraint(
+            "status IN ('measured', 'no_fish', 'headtail_failed', 'depth_failed', "
+            "'image_unavailable', 'decode_failed')",
+            name="phone_measurements_status_check",
+        ),
+        CheckConstraint("length_m > 0", name="phone_measurements_length_check"),
+        CheckConstraint(
+            "status <> 'measured' OR (length_m IS NOT NULL AND snout_x IS NOT NULL "
+            "AND snout_y IS NOT NULL AND fork_x IS NOT NULL AND fork_y IS NOT NULL)",
+            name="phone_measurements_measured_check",
+        ),
+        CheckConstraint(
+            "mask_key IS NULL OR status IN ('measured', 'headtail_failed', "
+            "'depth_failed')",
+            name="phone_measurements_mask_status_check",
+        ),
+    )  # fmt: skip
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant_id()
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    capture_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(Text)
+    length_m: Mapped[float | None] = mapped_column(Double)
+    snout_x: Mapped[float | None] = mapped_column(Double)
+    snout_y: Mapped[float | None] = mapped_column(Double)
+    fork_x: Mapped[float | None] = mapped_column(Double)
+    fork_y: Mapped[float | None] = mapped_column(Double)
+    snout_depth_m: Mapped[float | None] = mapped_column(Double)
+    fork_depth_m: Mapped[float | None] = mapped_column(Double)
+    mask_bucket: Mapped[str | None] = mapped_column(Text)
+    mask_key: Mapped[str | None] = mapped_column(Text)
+    mask_sha256: Mapped[str | None] = mapped_column(Text)
+    mask_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    mask_width: Mapped[int | None] = mapped_column(Integer)
+    mask_height: Mapped[int | None] = mapped_column(Integer)
+    model_id: Mapped[str | None] = mapped_column(Text)
+    core_version: Mapped[str | None] = mapped_column(Text)
+    algorithm: Mapped[str] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class PhoneSpeciesPrediction(Base):
+    """BioCLIP's species for the fish on a phone capture, cropped to a server
+    measurement's mask, from a region's fish (0090); unvalidated;
+    append-only."""
+
+    __tablename__ = "phone_species_predictions"
+    __table_args__ = (
+        _fk(("tenant_id", "capture_id"), "captures"),
+        _fk(("tenant_id", "phone_measurement_id"), "phone_measurements"),
+        Index(None, "tenant_id", "capture_id", "seq"),
+        CheckConstraint(
+            "status IN ('predicted', 'decode_failed')",
+            name="phone_species_predictions_status_check",
+        ),
+        CheckConstraint(
+            "status <> 'predicted' OR predicted_choice IS NOT NULL",
+            name="phone_species_predictions_predicted_check",
+        ),
+    )  # fmt: skip
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant_id()
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    capture_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    phone_measurement_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(Text)
+    predictor_version: Mapped[int] = mapped_column(Integer)
+    model_id: Mapped[str] = mapped_column(Text)
+    predicted_choice: Mapped[str | None] = mapped_column(Text)
+    top1_probability: Mapped[float | None] = mapped_column(Double)
+    margin: Mapped[float | None] = mapped_column(Double)
+    top5: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    species_region: Mapped[str] = mapped_column(Text)
+    species_list_version: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = _created_at()
 
 

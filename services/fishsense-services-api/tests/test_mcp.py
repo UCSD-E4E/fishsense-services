@@ -47,6 +47,9 @@ EXPECTED_TOOLS = {
     "list_mission_captures",
     "get_mission_automatic",
     "get_capture_automatic",
+    "get_automatic_mask",
+    "get_phone_capture_maps",
+    "get_phone_measurement_mask",
     "list_automatic_lengths",
     "list_mission_automatic_lengths",
     "list_mission_laser_colors",
@@ -440,7 +443,7 @@ async def test_mounting_keeps_the_apps_own_lifespan(app_engine):
     assert ran == ["start", "stop"]
 
 
-async def test_every_missions_laser_colours_in_one_call(
+async def test_every_missions_laser_colors_in_one_call(
     agent, tenants, owner_engine, app_engine
 ):
     from test_automatic_results_store import _measured
@@ -459,3 +462,12 @@ async def test_every_missions_laser_colours_in_one_call(
     (row,) = listed["missions"]
     assert row["mission_number"] == number
     assert row["automatic"] == {"red": 1, "green": 0, "unread": 0}
+
+
+async def test_the_automatic_map_comes_unvalidated(agent):
+    human = await agent.call("get_tenant_regions", slug="lab")
+    automatic = await agent.call("get_tenant_regions", slug="lab", source="automatic")
+
+    assert human == {"regions": [], "elsewhere": 0}
+    assert automatic["validated"] is False
+    assert automatic["result"] == {"regions": [], "elsewhere": 0}

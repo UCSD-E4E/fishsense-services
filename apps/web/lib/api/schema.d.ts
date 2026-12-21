@@ -4,6 +4,32 @@
  */
 
 export interface paths {
+    "/admin/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dataset Regions
+         * @description The whole dataset's fish by broad region, for a system admin: every
+         *     tenant's Today map added up, opted in to the public page or not (the
+         *     owner, 2026-11-11). Each tenant is read in its own transaction, so RLS
+         *     still scopes every read, and one the caller is not a member of is
+         *     opened as its pages are, which records the visit (0056). 404 for
+         *     anyone else. ``source=automatic`` counts the automatic lengths:
+         *     unvalidated.
+         */
+        get: operations["get_dataset_regions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/tenants": {
         parameters: {
             query?: never;
@@ -181,6 +207,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenants/{slug}/captures/{capture_id}/phone-measurement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Phone Measurement
+         * @description The capture's current server measurement. Unvalidated.
+         */
+        get: operations["get_phone_measurement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenants/{slug}/captures/{capture_id}/phone-measurement/mask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Phone Mask
+         * @description The current server measurement's mask, as its PNG bytes.
+         */
+        get: operations["get_phone_measurement_mask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenants/{slug}/captures/{capture_id}/reviews": {
         parameters: {
             query?: never;
@@ -280,8 +346,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Laser Colours
-         * @description Every mission's frames by laser colour, per source, in one read: the
+         * List Laser Colors
+         * @description Every mission's frames by laser color, per source, in one read: the
          *     missions with a dot from any source, by number (the owner, 2026-10-26).
          */
         get: operations["list_mission_laser_colors"];
@@ -731,6 +797,9 @@ export interface paths {
          * @description Newest first, a page at a time: by number (``page``, from 1, of
          *     ``limit`` each) or after a cursor (``before``, the last page's
          *     ``next``), not both. ``total`` is how many there are in all.
+         *     ``trust`` keeps a person's fish or the automatic ones; the default,
+         *     every fish, reads the automatic lengths too, which costs seconds in a
+         *     large tenant.
          */
         get: operations["list_observations"];
         put?: never;
@@ -791,6 +860,7 @@ export interface paths {
          * Regions
          * @description Where the tenant's wild fish were measured, by broad region, for
          *     its Today map (`tenant_regions_store`). Fish models are left off.
+         *     ``source=automatic`` counts the automatic lengths: unvalidated.
          */
         get: operations["get_tenant_regions"];
         put?: never;
@@ -873,6 +943,10 @@ export interface components {
             pair_count: number | null;
             /** Refusal Reason */
             refusal_reason: string | null;
+            /** Scale Sd */
+            scale_sd?: number | null;
+            /** Scale Sd By Range */
+            scale_sd_by_range?: number[][] | null;
             /** Se Px */
             se_px: number | null;
             /** Size Ratio */
@@ -920,10 +994,14 @@ export interface components {
             laser_confidence: number | null;
             /** Length M */
             length_m: number | null;
+            /** Length Sd M */
+            length_sd_m?: number | null;
             /** Mask Bbox */
             mask_bbox: number[] | null;
             /** Mask Height */
             mask_height: number | null;
+            /** Mask Sha256 */
+            mask_sha256?: string | null;
             /** Mask Url */
             mask_url: string | null;
             /** Mask Width */
@@ -962,8 +1040,12 @@ export interface components {
             slate_probability: number | null;
             /** Species */
             species: string | null;
+            /** Species Length Flag */
+            species_length_flag?: string | null;
             /** Species Margin */
             species_margin: number | null;
+            /** Species Max Length M */
+            species_max_length_m?: number | null;
             /** Species Probability */
             species_probability: number | null;
             /** Species Top5 */
@@ -1008,6 +1090,8 @@ export interface components {
             laser_confidence: number | null;
             /** Length M */
             length_m: number;
+            /** Length Sd M */
+            length_sd_m?: number | null;
             /** Mission Human Measured */
             mission_human_measured: boolean;
             /** Mission Number */
@@ -1022,8 +1106,12 @@ export interface components {
             scientific_name: string | null;
             /** Species */
             species: string | null;
+            /** Species Length Flag */
+            species_length_flag?: string | null;
             /** Species Margin */
             species_margin: number | null;
+            /** Species Max Length M */
+            species_max_length_m?: number | null;
             /** Species Probability */
             species_probability: number | null;
         };
@@ -1050,6 +1138,7 @@ export interface components {
             client_capture_uuid: string | null;
             /** Fish */
             fish: components["schemas"]["MeasuredFish"][];
+            phone?: components["schemas"]["PhoneLengthView"] | null;
             /** Photo Url */
             photo_url: string | null;
         };
@@ -1321,7 +1410,7 @@ export interface components {
         };
         /**
          * LaserColoursView
-         * @description Frames by laser colour, per source; counts, never a verdict, so a
+         * @description Frames by laser color, per source; counts, never a verdict, so a
          *     mission whose sources disagree shows it (`laser_colour_store`).
          */
         LaserColoursView: {
@@ -1596,8 +1685,8 @@ export interface components {
              */
             started_at: string;
         };
-        /** MissionLaserColoursView */
-        MissionLaserColoursView: {
+        /** MissionLaserColorsView */
+        MissionLaserColorsView: {
             automatic: components["schemas"]["ColourCountsView"];
             labels: components["schemas"]["ColourCountsView"];
             /** Mission Number */
@@ -1732,6 +1821,8 @@ export interface components {
             fish_model: components["schemas"]["FishModelView"] | null;
             /** Length M */
             length_m: number | null;
+            /** Length Sd M */
+            length_sd_m?: number | null;
             location: components["schemas"]["Coordinates"] | null;
             /** Method */
             method: string;
@@ -1741,6 +1832,76 @@ export interface components {
             /** Place Name */
             place_name: string | null;
             species: components["schemas"]["SpeciesView"] | null;
+            /**
+             * Trust
+             * @default person
+             * @enum {string}
+             */
+            trust: "person" | "automatic";
+        };
+        /** PhoneLengthView */
+        PhoneLengthView: {
+            /** Length M */
+            length_m: number | null;
+            /** Status */
+            status: string;
+        };
+        /** PhoneMeasurementView */
+        PhoneMeasurementView: {
+            /** Algorithm */
+            algorithm: string;
+            /** Core Version */
+            core_version: string | null;
+            /** Error */
+            error: string | null;
+            fork: components["schemas"]["PhonePoint"] | null;
+            /** Fork Depth M */
+            fork_depth_m: number | null;
+            /** Length M */
+            length_m: number | null;
+            /** Mask Height */
+            mask_height: number | null;
+            /** Mask Sha256 */
+            mask_sha256?: string | null;
+            /** Mask Url */
+            mask_url: string | null;
+            /** Mask Width */
+            mask_width: number | null;
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /** Model Id */
+            model_id: string | null;
+            /** Photo Url */
+            photo_url: string | null;
+            snout: components["schemas"]["PhonePoint"] | null;
+            /** Snout Depth M */
+            snout_depth_m: number | null;
+            species?: components["schemas"]["PhoneSpecies"] | null;
+            /** Status */
+            status: string;
+        };
+        /** PhonePoint */
+        PhonePoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * PhoneSpecies
+         * @description BioCLIP's species for the measurement's fish (0090): automatic,
+         *     unvalidated.
+         */
+        PhoneSpecies: {
+            /** Common Name */
+            common_name: string | null;
+            /** Probability */
+            probability: number | null;
+            /** Scientific Name */
+            scientific_name: string;
         };
         /** PhotoSize */
         PhotoSize: {
@@ -2088,6 +2249,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_dataset_regions: {
+        parameters: {
+            query?: {
+                source?: "human" | "automatic";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantRegionsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_all_tenants: {
         parameters: {
             query?: never;
@@ -2318,6 +2510,70 @@ export interface operations {
         };
     };
     get_automatic_mask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_phone_measurement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                capture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneMeasurementView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_phone_measurement_mask: {
         parameters: {
             query?: never;
             header?: never;
@@ -2634,7 +2890,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MissionLaserColoursView"][];
+                    "application/json": components["schemas"]["MissionLaserColorsView"][];
                 };
             };
             /** @description Validation Error */
@@ -3469,6 +3725,7 @@ export interface operations {
                 device?: ("lite" | "mobile" | "other") | null;
                 mission?: number | null;
                 species?: string | null;
+                trust?: ("person" | "automatic") | null;
                 limit?: number;
                 before?: string | null;
                 page?: number | null;
@@ -3569,7 +3826,9 @@ export interface operations {
     };
     get_tenant_regions: {
         parameters: {
-            query?: never;
+            query?: {
+                source?: "human" | "automatic";
+            };
             header?: never;
             path: {
                 slug: string;

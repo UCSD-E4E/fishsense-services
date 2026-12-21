@@ -83,20 +83,29 @@ class AutomaticFrameView(BaseModel):
     render_id: uuid.UUID | None
     render_width: int | None
     render_height: int | None
-    #: A frame-sized greyscale PNG, 255 on the fish (0059).
+    #: A frame-sized grayscale PNG, 255 on the fish (0059).
     mask_url: str | None
     mask_width: int | None
     mask_height: int | None
+    mask_sha256: str | None = None
     length_m: float | None
     depth_m: float | None
     refusal: str | None
     calibration_source: str | None
+    #: The length's calibration error, 1 SD: the length times its
+    #: calibration's scale SD (0079). None where the calibration has none.
+    length_sd_m: float | None = None
     measurement_algorithm: str | None
     measurement_algorithm_version: str | None
     species: str | None
     species_probability: float | None
     species_margin: float | None
     species_top5: list[dict]
+    #: The species' published maximum (0084, FishBase), and the length judged
+    #: against it and the species' typical range in our lengths: ``over_max``
+    #: (impossible), ``long``, ``short``, or None (`species_length`).
+    species_max_length_m: float | None = None
+    species_length_flag: str | None = None
 
 
 class AutomaticCalibrationView(BaseModel):
@@ -110,6 +119,12 @@ class AutomaticCalibrationView(BaseModel):
     created_at: datetime
     #: ``size_constancy`` or ``slate_pose`` (0078).
     method: str
+    #: The lengths' scale SD on it, 1 SD (0.02 = 2%; 0079); None where none
+    #: was measured.
+    scale_sd: float | None = None
+    #: That SD at each range, ``[[range m, SD], ...]`` (0080): a length's
+    #: ``length_sd_m`` is read off it at the length's depth.
+    scale_sd_by_range: list[list[float]] | None = None
 
 
 class AutomaticFailureView(BaseModel):
@@ -155,8 +170,11 @@ class AutomaticLengthView(BaseModel):
     depth_m: float | None
     #: Always ``label_free`` (0064): the automatic stack alone.
     calibration_source: str
+    #: The length's calibration error, 1 SD (0079); None where its
+    #: calibration has none.
+    length_sd_m: float | None = None
     laser_confidence: float | None
-    #: The automatic dot's colour (0072); None when unread or from before.
+    #: The automatic dot's color (0072); None when unread or from before.
     laser_color: str | None
     laser_color_margin: float | None
     #: ``dot``, ``render`` (backfilled off the render, 0076), or None.
@@ -167,6 +185,11 @@ class AutomaticLengthView(BaseModel):
     scientific_name: str | None
     species_probability: float | None
     species_margin: float | None
+    #: The species' published maximum (0084, FishBase), and the length judged
+    #: against it and the species' typical range in our lengths: ``over_max``
+    #: (impossible), ``long``, ``short``, or None (`species_length`).
+    species_max_length_m: float | None = None
+    species_length_flag: str | None = None
     #: The frame's human length, when it has exactly one laser-measured fish.
     human_length_m: float | None
     #: The mission has a current human length somewhere.
@@ -266,16 +289,20 @@ def add_automatic_routes(
             mask_url=link(slug, found.mask_bucket, found.mask_key),
             mask_width=found.mask_width,
             mask_height=found.mask_height,
+            mask_sha256=found.mask_sha256,
             length_m=found.length_m,
             depth_m=found.depth_m,
             refusal=found.refusal,
             calibration_source=found.calibration_source,
+            length_sd_m=found.length_sd_m,
             measurement_algorithm=found.measurement_algorithm,
             measurement_algorithm_version=found.measurement_algorithm_version,
             species=found.species,
             species_probability=found.species_probability,
             species_margin=found.species_margin,
             species_top5=found.species_top5,
+            species_max_length_m=found.species_max_length_m,
+            species_length_flag=found.species_length_flag,
         )
 
     @app.get(

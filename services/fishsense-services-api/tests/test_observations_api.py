@@ -274,6 +274,29 @@ class TestRegions:
 
         assert response.status_code == 404
 
+    async def test_the_automatic_lengths_map_on_asking(
+        self, client, owner_engine, app_engine, tenants
+    ):
+        """A toggle between the human and the automatic labels (the owner,
+        2026-11-08); the human map stays the default."""
+        from test_automatic_results_store import _measured
+
+        await lite(owner_engine, tenants["lab"], species=("A b", "C"))
+        await _measured(owner_engine, app_engine, tenants["lab"])
+        await _measured(owner_engine, app_engine, tenants["lab"])
+
+        human = await _get(client, "/tenants/lab/regions")
+        automatic = await _get(client, "/tenants/lab/regions", source="automatic")
+
+        assert human.json() == {"regions": [], "elsewhere": 1}
+        assert automatic.status_code == 200
+        assert automatic.json() == {"regions": [], "elsewhere": 2}
+
+    async def test_an_unknown_source_is_refused(self, client, tenants):
+        response = await _get(client, "/tenants/lab/regions", source="robots")
+
+        assert response.status_code == 422
+
 
 class TestDetail:
     async def test_a_lite_fish_shows_its_laser_evidence(
@@ -297,7 +320,7 @@ class TestDetail:
             "dot": {"x": 1925.0, "y": 1310.0},
             "head": {"x": 1600.0, "y": 1125.0},
             "tail": {"x": 2200.0, "y": 1360.0},
-            # The seed's label names no colour.
+            # The seed's label names no color.
             "color": None,
         }
         assert body["device_points"] is None
@@ -306,7 +329,7 @@ class TestDetail:
     async def test_a_rendered_lite_fish_says_how_big_its_photo_is(
         self, client, owner_engine, tenants
     ):
-        """The page draws the labelled points on the render at their pixels
+        """The page draws the labeled points on the render at their pixels
         (the render is never cropped: the processor's whole-frame test), so
         it needs the render's size to place them."""
         capture_id, fish_id = await lite(

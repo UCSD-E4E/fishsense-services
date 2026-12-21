@@ -279,6 +279,16 @@ def test_the_cert_sync_timer_restarts_the_compose_container():
     assert f"start --attach {name}" in timer
 
 
+def test_the_cert_sync_timer_requires_the_stack():
+    """The container exists only while fishsense.service is up, and After=
+    alone orders nothing the timer didn't queue itself. Without Requires= a
+    boot-time catch-up run raced (and, when the stack never started, failed on)
+    a missing container: 2026-12-19."""
+    timer = (INCUS / "cert-sync-timer.nix").read_text()
+    assert 'requires = ["fishsense.service"];' in timer
+    assert 'after = ["fishsense.service"];' in timer
+
+
 # --- secrets --------------------------------------------------------------------------
 
 
@@ -448,6 +458,16 @@ def test_the_shadow_calibration_ships_off():
     call: explicit here, so turning it on is a reviewed diff."""
     env = service_env(services()["orchestrator"])
     assert env["FISHSENSE_SHADOW_CALIBRATION_ENABLED"] == "false"
+
+
+def test_the_slate_pose_calibration_is_on():
+    """The slate-pose calibration (0078/0079) answers with its error bar for
+    every mission with a slate template. Its read-only validation on all 143
+    of them (2026-10-27: 102 answers, 16 of the 17 with a human calibration
+    within two bars) was reviewed and the owner turned it on: explicit here,
+    so turning it off again is a reviewed diff."""
+    env = service_env(services()["orchestrator"])
+    assert env["FISHSENSE_AUTOMATIC_RESULTS_SLATE_POSE_ENABLED"] == "true"
 
 
 def test_the_api_reads_each_tenants_own_store():

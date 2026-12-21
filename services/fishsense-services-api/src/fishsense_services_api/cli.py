@@ -32,6 +32,16 @@ fishsense-services-api withdraw-zoomed-lengths [--apply]
                                     # dry run: the automatic lengths on frames
                                     # shot zoomed in (0070); --apply appends a
                                     # `zoomed` refusal after each, as the owner
+fishsense-services-api withdraw-fish-model-lengths --tenant lab --missions 509 [--apply]
+                                    # dry run: the automatic lengths on frames
+                                    # nobody measured in a pool trial's
+                                    # missions (0089); --apply appends a
+                                    # `fish_model` refusal after each
+fishsense-services-api deploy-phone-missions --tenant ccfrp-ucsd [--apply FINGERPRINT]
+                                    # dry run: put phone missions that are in
+                                    # no deployment into one (one place, two
+                                    # days); --apply <the dry run's
+                                    # fingerprint> writes it, as the owner
 fishsense-services-api detect-beam-moves [--apply]
                                     # dry run: the missions whose laser moved
                                     # mid-dive (0073); --apply records them, as
@@ -54,7 +64,7 @@ fishsense-services-api retire-slate-labels --tenant lab --mission 436 \\
 fishsense-services-api retire-slate-project --tenant lab --mission 508 \\
     --reason 'pool test' [--clear-template] [--allow-completed]
                                     # dry run: retire the mission's slate
-                                    # Label Studio projects (0079), supersede
+                                    # Label Studio projects (0091), supersede
                                     # their placeholders, and clear its slate
                                     # template; --apply <fingerprint>
 fishsense-services-api system-admin --user <sub> --grant [--apply]
@@ -91,6 +101,17 @@ from fishsense_services_api.beam_moves import (
     detect_beam_move,
     mission_dots,
     record_beam_move,
+)
+from fishsense_services_api.phone_deployments import (
+    PlanChanged as PhonePlanChanged,
+)
+from fishsense_services_api.phone_deployments import (
+    apply_phone_deployments,
+    plan_phone_deployments,
+)
+from fishsense_services_api.fish_model_withdrawal import (
+    fish_model_automatic_lengths,
+    withdraw_fish_model_lengths,
 )
 from fishsense_services_api.zoom_gate import (
     withdraw_zoomed_automatic_lengths,
@@ -302,6 +323,28 @@ def build_parser() -> argparse.ArgumentParser:
         "move (0073), appending a refusal after each; a dry run by default",
     )
     moved.add_argument("--apply", action="store_true", help="write it")
+    decoys = commands.add_parser(
+        "withdraw-fish-model-lengths",
+        help="withdraw the automatic lengths on frames nobody measured in a pool "
+        "trial's missions, the fish models (0089), appending a refusal after "
+        "each; a dry run by default",
+    )
+    decoys.add_argument("--tenant", required=True, help="tenant id or slug")
+    decoys.add_argument(
+        "--missions", required=True, help="comma-separated mission numbers"
+    )
+    decoys.add_argument("--apply", action="store_true", help="write it")
+    phone_trips = commands.add_parser(
+        "deploy-phone-missions",
+        help="put the phone missions that are in no deployment into one (one "
+        "place, dates at most two days apart); a dry run by default",
+    )
+    phone_trips.add_argument("--tenant", required=True, help="tenant id or slug")
+    phone_trips.add_argument(
+        "--apply",
+        metavar="FINGERPRINT",
+        help="write the plan whose dry run printed this fingerprint",
+    )
     assign = commands.add_parser(
         "assign-slate-templates",
         help="record the slate template of missions that have none, from a "
@@ -342,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     project = commands.add_parser(
         "retire-slate-project",
-        help="retire a mission's slate Label Studio projects (0079), supersede "
+        help="retire a mission's slate Label Studio projects (0091), supersede "
         "their placeholders, and optionally clear its slate template; a dry run "
         "by default",
     )
@@ -464,6 +507,10 @@ async def main(argv: Sequence[str]) -> int:
         return await _withdraw_lengths(args, "zoomed", "on zoomed frames")
     if args.command == "withdraw-moved-lengths":
         return await _withdraw_lengths(args, "beam_moved", "after a laser move")
+    if args.command == "withdraw-fish-model-lengths":
+        return await _withdraw_fish_model_lengths(args)
+    if args.command == "deploy-phone-missions":
+        return await _deploy_phone_missions(args)
     if args.command == "detect-beam-moves":
         return await _detect_beam_moves(args)
     if args.command == "public-totals":
@@ -1130,6 +1177,92 @@ async def _withdraw_lengths(args: argparse.Namespace, reason: str, where: str) -
                     "nothing written"
                 )
         print(f"withdrew {written}")
+        return 0
+    finally:
+        await engine.dispose()
+
+
+async def _withdraw_fish_model_lengths(args: argparse.Namespace) -> int:
+    """Dry run unless --apply; the apply writes exactly the lengths listed."""
+    settings = _settings(MigrationSettings)
+    if settings is None:
+        return 2
+    numbers = sorted({int(n) for n in args.missions.split(",") if n.strip()})
+    engine = create_async_engine(settings.migration_database_url.get_secret_value())
+    try:
+        tenant_id = await _tenant_id(engine, args.tenant)
+        if tenant_id is None:
+            print(f"unknown tenant {args.tenant!r}", file=sys.stderr)
+            return 1
+        async with engine.begin() as conn:
+            listed = await fish_model_automatic_lengths(conn, tenant_id, numbers)
+            if not listed:
+                print("no automatic length on an unmeasured frame in missions "
+                      f"{numbers}: nothing to withdraw")  # fmt: skip
+                return 0
+            verb = (
+                "Withdrawing"
+                if args.apply
+                else "DRY RUN: nothing written. Would withdraw"
+            )
+            print(f"{verb} {len(listed)} automatic length(s) as fish models in "
+                  f"{args.tenant}, missions {numbers}:")  # fmt: skip
+            for z in listed:
+                print(f"  mission {z.mission}  {z.capture_id}  "
+                      f"{z.length_m * 1000:.1f} mm")  # fmt: skip
+            if not args.apply:
+                print(f"\nto write it: {args.command} --tenant {args.tenant} "
+                      f"--missions {args.missions} --apply")  # fmt: skip
+                return 0
+            written = await withdraw_fish_model_lengths(
+                conn, tenant_id, numbers, [z.measurement_id for z in listed]
+            )
+            if written != len(listed):
+                raise RuntimeError(
+                    f"wrote {written} of {len(listed)}: lengths changed meanwhile, "
+                    "nothing written"
+                )
+        print(f"withdrew {written}")
+        return 0
+    finally:
+        await engine.dispose()
+
+
+async def _deploy_phone_missions(args: argparse.Namespace) -> int:
+    """Dry run unless --apply names the fingerprint of the plan reviewed."""
+    settings = _settings(MigrationSettings)
+    if settings is None:
+        return 2
+    engine = create_async_engine(settings.migration_database_url.get_secret_value())
+    try:
+        tenant_id = await _tenant_id(engine, args.tenant)
+        if tenant_id is None:
+            print(f"unknown tenant {args.tenant!r}", file=sys.stderr)
+            return 1
+        if args.apply:
+            try:
+                async with engine.begin() as conn:
+                    applied = await apply_phone_deployments(
+                        conn, tenant_id, expect=args.apply
+                    )
+            except PhonePlanChanged as error:
+                print(f"nothing written: {error}", file=sys.stderr)
+                return 1
+            print(f"applied {args.apply}: {applied.missions} missions, "
+                  f"{applied.deployments} new deployments")  # fmt: skip
+            return 0
+        async with engine.begin() as conn:
+            plan = await plan_phone_deployments(conn, tenant_id)
+        print("DRY RUN: nothing written")
+        print(f"{sum(t.missions_count for t in plan.trips)} phone missions into "
+              f"{len(plan.trips)} deployments "
+              f"({sum(not t.exists for t in plan.trips)} new)")  # fmt: skip
+        for t in plan.trips:
+            print(f"  {'joins' if t.exists else 'new  '} {t.name}  "
+                  f"{t.started_on}..{t.ended_on}  missions "
+                  f"{', '.join(map(str, t.missions))}")  # fmt: skip
+        print(f"\nto write exactly this plan: {args.command} --tenant "
+              f"{args.tenant} --apply {plan.fingerprint}")  # fmt: skip
         return 0
     finally:
         await engine.dispose()

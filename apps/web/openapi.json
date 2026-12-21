@@ -71,6 +71,34 @@
             ],
             "title": "Refusal Reason"
           },
+          "scale_sd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Sd"
+          },
+          "scale_sd_by_range": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Sd By Range"
+          },
           "se_px": {
             "anyOf": [
               {
@@ -297,6 +325,17 @@
             ],
             "title": "Length M"
           },
+          "length_sd_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Sd M"
+          },
           "mask_bbox": {
             "anyOf": [
               {
@@ -321,6 +360,17 @@
               }
             ],
             "title": "Mask Height"
+          },
+          "mask_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Sha256"
           },
           "mask_url": {
             "anyOf": [
@@ -489,6 +539,17 @@
             ],
             "title": "Species"
           },
+          "species_length_flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Length Flag"
+          },
           "species_margin": {
             "anyOf": [
               {
@@ -499,6 +560,17 @@
               }
             ],
             "title": "Species Margin"
+          },
+          "species_max_length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Max Length M"
           },
           "species_probability": {
             "anyOf": [
@@ -703,6 +775,17 @@
             "title": "Length M",
             "type": "number"
           },
+          "length_sd_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Sd M"
+          },
           "mission_human_measured": {
             "title": "Mission Human Measured",
             "type": "boolean"
@@ -751,6 +834,17 @@
             ],
             "title": "Species"
           },
+          "species_length_flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Length Flag"
+          },
           "species_margin": {
             "anyOf": [
               {
@@ -761,6 +855,17 @@
               }
             ],
             "title": "Species Margin"
+          },
+          "species_max_length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species Max Length M"
           },
           "species_probability": {
             "anyOf": [
@@ -856,6 +961,16 @@
             },
             "title": "Fish",
             "type": "array"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneLengthView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "photo_url": {
             "anyOf": [
@@ -1814,7 +1929,7 @@
         "type": "object"
       },
       "LaserColoursView": {
-        "description": "Frames by laser colour, per source; counts, never a verdict, so a\nmission whose sources disagree shows it (`laser_colour_store`).",
+        "description": "Frames by laser color, per source; counts, never a verdict, so a\nmission whose sources disagree shows it (`laser_colour_store`).",
         "properties": {
           "automatic": {
             "$ref": "#/components/schemas/ColourCountsView"
@@ -2838,7 +2953,7 @@
         "title": "MissionDetail",
         "type": "object"
       },
-      "MissionLaserColoursView": {
+      "MissionLaserColorsView": {
         "properties": {
           "automatic": {
             "$ref": "#/components/schemas/ColourCountsView"
@@ -2860,7 +2975,7 @@
           "automatic",
           "mission_number"
         ],
-        "title": "MissionLaserColoursView",
+        "title": "MissionLaserColorsView",
         "type": "object"
       },
       "MissionView": {
@@ -3267,6 +3382,17 @@
             ],
             "title": "Length M"
           },
+          "length_sd_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Sd M"
+          },
           "location": {
             "anyOf": [
               {
@@ -3322,6 +3448,15 @@
                 "type": "null"
               }
             ]
+          },
+          "trust": {
+            "default": "person",
+            "enum": [
+              "person",
+              "automatic"
+            ],
+            "title": "Trust",
+            "type": "string"
           }
         },
         "required": [
@@ -3340,6 +3475,274 @@
           "photo_url"
         ],
         "title": "ObservationView",
+        "type": "object"
+      },
+      "PhoneLengthView": {
+        "properties": {
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "length_m"
+        ],
+        "title": "PhoneLengthView",
+        "type": "object"
+      },
+      "PhoneMeasurementView": {
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "core_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Core Version"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fork": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhonePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fork_depth_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fork Depth M"
+          },
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M"
+          },
+          "mask_height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Height"
+          },
+          "mask_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Sha256"
+          },
+          "mask_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Url"
+          },
+          "mask_width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Width"
+          },
+          "measured_at": {
+            "format": "date-time",
+            "title": "Measured At",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "snout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhonePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snout_depth_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snout Depth M"
+          },
+          "species": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneSpecies"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "length_m",
+          "snout",
+          "fork",
+          "snout_depth_m",
+          "fork_depth_m",
+          "photo_url",
+          "mask_url",
+          "mask_width",
+          "mask_height",
+          "model_id",
+          "core_version",
+          "algorithm",
+          "error",
+          "measured_at"
+        ],
+        "title": "PhoneMeasurementView",
+        "type": "object"
+      },
+      "PhonePoint": {
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "PhonePoint",
+        "type": "object"
+      },
+      "PhoneSpecies": {
+        "description": "BioCLIP's species for the measurement's fish (0090): automatic,\nunvalidated.",
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "scientific_name": {
+            "title": "Scientific Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scientific_name",
+          "common_name",
+          "probability"
+        ],
+        "title": "PhoneSpecies",
         "type": "object"
       },
       "PhotoSize": {
@@ -4324,6 +4727,56 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/regions": {
+      "get": {
+        "description": "The whole dataset's fish by broad region, for a system admin: every\ntenant's Today map added up, opted in to the public page or not (the\nowner, 2026-11-11). Each tenant is read in its own transaction, so RLS\nstill scopes every read, and one the caller is not a member of is\nopened as its pages are, which records the visit (0056). 404 for\nanyone else. ``source=automatic`` counts the automatic lengths:\nunvalidated.",
+        "operationId": "get_dataset_regions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "human",
+              "enum": [
+                "human",
+                "automatic"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRegionsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dataset Regions"
+      }
+    },
     "/admin/tenants": {
       "get": {
         "description": "Every tenant, for a system admin's switcher; 404 for anyone else.",
@@ -4724,6 +5177,112 @@
           }
         ],
         "summary": "Get Mask"
+      }
+    },
+    "/tenants/{slug}/captures/{capture_id}/phone-measurement": {
+      "get": {
+        "description": "The capture's current server measurement. Unvalidated.",
+        "operationId": "get_phone_measurement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneMeasurementView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Phone Measurement"
+      }
+    },
+    "/tenants/{slug}/captures/{capture_id}/phone-measurement/mask": {
+      "get": {
+        "description": "The current server measurement's mask, as its PNG bytes.",
+        "operationId": "get_phone_measurement_mask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Phone Mask"
       }
     },
     "/tenants/{slug}/captures/{capture_id}/reviews": {
@@ -5194,7 +5753,7 @@
     },
     "/tenants/{slug}/laser-colors": {
       "get": {
-        "description": "Every mission's frames by laser colour, per source, in one read: the\nmissions with a dot from any source, by number (the owner, 2026-10-26).",
+        "description": "Every mission's frames by laser color, per source, in one read: the\nmissions with a dot from any source, by number (the owner, 2026-10-26).",
         "operationId": "list_mission_laser_colors",
         "parameters": [
           {
@@ -5213,7 +5772,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/MissionLaserColoursView"
+                    "$ref": "#/components/schemas/MissionLaserColorsView"
                   },
                   "title": "Response List Mission Laser Colors",
                   "type": "array"
@@ -5238,7 +5797,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Laser Colours"
+        "summary": "List Laser Colors"
       }
     },
     "/tenants/{slug}/me/skills": {
@@ -6728,7 +7287,7 @@
     },
     "/tenants/{slug}/observations": {
       "get": {
-        "description": "Newest first, a page at a time: by number (``page``, from 1, of\n``limit`` each) or after a cursor (``before``, the last page's\n``next``), not both. ``total`` is how many there are in all.",
+        "description": "Newest first, a page at a time: by number (``page``, from 1, of\n``limit`` each) or after a cursor (``before``, the last page's\n``next``), not both. ``total`` is how many there are in all.\n``trust`` keeps a person's fish or the automatic ones; the default,\nevery fish, reads the automatic lengths too, which costs seconds in a\nlarge tenant.",
         "operationId": "list_observations",
         "parameters": [
           {
@@ -6794,6 +7353,26 @@
                 }
               ],
               "title": "Species"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trust",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "person",
+                    "automatic"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust"
             }
           },
           {
@@ -7008,7 +7587,7 @@
     },
     "/tenants/{slug}/regions": {
       "get": {
-        "description": "Where the tenant's wild fish were measured, by broad region, for\nits Today map (`tenant_regions_store`). Fish models are left off.",
+        "description": "Where the tenant's wild fish were measured, by broad region, for\nits Today map (`tenant_regions_store`). Fish models are left off.\n``source=automatic`` counts the automatic lengths: unvalidated.",
         "operationId": "get_tenant_regions",
         "parameters": [
           {
@@ -7017,6 +7596,20 @@
             "required": true,
             "schema": {
               "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "human",
+              "enum": [
+                "human",
+                "automatic"
+              ],
+              "title": "Source",
               "type": "string"
             }
           }

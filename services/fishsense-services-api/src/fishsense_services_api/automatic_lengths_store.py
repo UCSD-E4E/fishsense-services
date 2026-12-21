@@ -44,6 +44,10 @@ from fishsense_services_api.laser_colour_store import (
 )
 from fishsense_services_api.review_store import COUNTS_SQL
 from fishsense_services_api.slate_presence_store import detector_slate_frame
+from fishsense_services_api.species_length import (
+    SpeciesReference,
+    species_length_flag,
+)
 
 __all__ = [
     "AutomaticLength",
@@ -108,9 +112,13 @@ _ROWS_SQL = f"""
     SELECT d.number AS mission_number, c.id AS capture_id,
            c.number AS capture_number, c.captured_at,
            m.length_m, m.depth_m, m.calibration_source,
+           m.length_m * calibration_sd_at(alc.scale_sd_by_range, alc.scale_sd, m.depth_m)
+                           AS length_sd_m,
            h.laser_confidence, {dot_colour_columns("h")}, h.sam_score,
            s.predicted_choice AS species, {_SCIENTIFIC} AS scientific_name,
            s.top1_probability AS species_probability, s.margin AS species_margin,
+           sr.max_length_m AS species_max_length_m, sr.log_median AS species_log_median,
+           sr.log_mad AS species_log_mad,
            (SELECT CASE WHEN count(*) = 1 THEN max(o.length_m) END
             FROM observations o
             WHERE o.tenant_id = c.tenant_id AND o.capture_id = c.id
@@ -121,9 +129,12 @@ _ROWS_SQL = f"""
     JOIN missions d ON d.tenant_id = c.tenant_id AND d.id = c.mission_id
     JOIN automatic_head_tail_predictions h
       ON h.tenant_id = m.tenant_id AND h.id = m.automatic_head_tail_prediction_id
+    LEFT JOIN automatic_laser_calibrations alc
+      ON alc.tenant_id = m.tenant_id AND alc.id = m.automatic_laser_calibration_id
     {dot_colour_join("h")}
     LEFT JOIN s ON s.capture_id = m.capture_id
      AND s.automatic_head_tail_prediction_id = m.automatic_head_tail_prediction_id
+    LEFT JOIN species_length_references sr ON sr.scientific_name = {_SCIENTIFIC}
     WHERE NOT {detector_slate_frame()}
       AND (CAST(:species AS text) IS NULL OR {_SCIENTIFIC} = :species)
     ORDER BY d.number, c.number
@@ -170,8 +181,11 @@ class AutomaticLength:
     length_m: float
     depth_m: float | None
     calibration_source: str
+    #: The length's calibration error, 1 SD (0079); None where its
+    #: calibration has none.
+    length_sd_m: float | None
     laser_confidence: float | None
-    #: The dot's colour as the laser kernel read it (0072); None when it gave
+    #: The dot's color as the laser kernel read it (0072); None when it gave
     #: no reading, and on rows from before.
     laser_color: str | None
     laser_color_margin: float | None
@@ -182,6 +196,11 @@ class AutomaticLength:
     scientific_name: str | None
     species_probability: float | None
     species_margin: float | None
+    #: The species' published maximum (0084), and the length judged against
+    #: it and the species' typical range (`species_length`): ``over_max``,
+    #: ``long``, ``short``, or None.
+    species_max_length_m: float | None
+    species_length_flag: str | None
     #: The frame's human length, when it has exactly one laser-measured fish.
     human_length_m: float | None
     #: The mission has a current human length somewhere (the export's
@@ -252,16 +271,25 @@ async def automatic_lengths(
     reviews = await _reviews(conn, tenant_id, [r.capture_id for r in found])
     last = chosen[-1]
     return AutomaticLengthPage(
-        [
-            AutomaticLength(**r._mapping, reviews=reviews.get(r.capture_id, {}))
-            for r in found
-        ],
+        [_length(r._mapping, reviews.get(r.capture_id, {})) for r in found],
         (
             f"{last.mission_number}:{last.capture_number}"
             if len(chosen) == limit
             else None
         ),
     )
+
+
+def _length(row, reviews: dict[str, KindReview]) -> AutomaticLength:
+    columns = dict(row)
+    median, mad = columns.pop("species_log_median"), columns.pop("species_log_mad")
+    maximum = columns["species_max_length_m"]
+    reference = (None if maximum is None
+                 else SpeciesReference(maximum, log_median=median, log_mad=mad))  # fmt: skip
+    return AutomaticLength(
+        **columns, reviews=reviews,
+        species_length_flag=species_length_flag(columns["length_m"], reference),
+    )  # fmt: skip
 
 
 async def _reviews(

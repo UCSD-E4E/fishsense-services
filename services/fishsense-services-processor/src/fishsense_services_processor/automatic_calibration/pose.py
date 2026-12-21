@@ -24,9 +24,50 @@ reference points; this finds them instead:
    them.
 4. **Point** (`dot_point`: production's `laser_point_on_plane`): the
    automatic dot's ray meeting that plane.
-5. **Beam** (`fit_pose_points`): a line through the points, trimming one at a
-   time the point furthest off it (relative to its range) beyond
-   `TRIM_MADS` robust SDs; production's lever-arm gate (0.6 m).
+5. **Beam** (`fit_pose_points`, 2026-10-27): cast from the housing's laser
+   (`HOUSING_ORIGIN_M`), its direction the one most slate holds agree with.
+   Until 2026-10-27 a free line through the points, trimmed one at a time,
+   behind production's lever-arm gate (0.6 m): 279's two wrong dots (where
+   the beam is at ~0.45 m, on slates posed at ~1 m) agreed with each other
+   and masked the trim, and the line read +63% at 0.75 m, -26% at 4 m. A
+   pairwise 3D consensus did not fix it alone: a hold of near-identical
+   frames voted twice. The origin is a constant of the housing: the free
+   lines' median, from no human input, is within 2 mm of the 32 human
+   calibrations'. 279 then reads +1.7% at 0.75 m, 83 +0.7% (was +6.7%), 465
+   +2.2% at 3 m (was +10.1%); the median against the humans is unchanged
+   (n=17, replayed offline on the recorded points, the origin left out
+   one mission at a time). The cost: the bar must carry the origin's spread,
+   and the fit can no longer tell a moved laser from a tilted one.
+6. **Error bar** (`scale_sd_by_range`, 2026-10-27): the depth error's SD at
+   each range, which a length takes at its own depth, and its widest over
+   the fish's ranges (`scale_sd`). One summary (the median over 0.5-5 m,
+   0079) read 279's line, right at 2.5 m, as -6.4% +-22%.
+
+**Uncertainty, not refusal** (the owner, 2026-10-26). Of 32 missions with
+accepted human calibrations the automatic fits refused 24; a refusal is not
+evidence the fit is wrong, it throws the information away. So two posed
+slates are an answer (`MIN_POSE_FRAMES`; was 3) and how weak it is goes into
+its error bar. A fit still has no answer with one point, with no two slate
+holds agreeing, with two directions as well supported, and where v3 can't
+tell the laser's line from its reflection's (77: -23%). The lever arm no
+longer refuses (107's span 0.01 m read -110% as a free line): the housing
+fixes the origin, and few or close slates widen the bar instead.
+
+The bar is ``hypot(max(hold bootstrap, pose noise), SCALE_SD_FLOOR)`` at
+each range, both drawing the housing's laser from its spread; the bootstrap
+resamples slate holds, not frames (2026-10-27), and sees them disagreeing,
+the noise model what few or close frames cannot show (two points never
+disagree), the floor what neither sees. From the housing (2026-10-27,
+offline on the replay of calibration-v3-replay-20261027T201001Z, n=17
+human calibrations): 76% within one bar and 94% within two at 0.75-2 m.
+Free-line bar, measured on the replay of 2026-10-26 (calibration-v3-replay-
+20261026T162523Z, 301 missions) against the 16 production human
+calibrations it answers (436 excluded: mirrored labels): left out one at a
+time, 69% within one bar and 94% within two (68%/95% is honest). The pose
+noise (`POSE_RANGE_SD`) is the robust SD of the posed points' off-line
+scatter on missions with at least 6, read as a range error (619 points).
+What it cannot see: a bias shared by every frame of a mission (465: +20.9%,
+2.6 bars; its dots are wrong on the human pose too), and n = 16.
 
 On the 1600-px cache (local, 2026-10-23): pool beams within 1.7% of each
 frame's human-pose range (11 missions, median 0.8%); reef 341/349/436 4-8%,
@@ -42,10 +83,6 @@ from typing import Optional, Sequence
 
 import cv2
 import numpy as np
-from fishsense_core.calibration_checks import (
-    CalibrationUnderdeterminedError,
-    check_observation_geometry,
-)
 from fishsense_core.plane import (
     Plane,
     laser_point_on_plane,
@@ -58,6 +95,7 @@ from fishsense_services_processor.automatic_calibration.label_free import (
     accepted,
     refused,
 )
+from fishsense_services_processor.automatic_calibration.v3 import _ranges_on
 
 #: As production's slate fit (`laser_calibration.activities`).
 INCH_TO_M = 0.0254
@@ -69,7 +107,15 @@ __all__ = [
     "align_template",
     "dot_point",
     "fit_board",
+    "MIN_POSE_FRAMES",
+    "POSE_RANGE_SD",
+    "SCALE_SD_FLOOR",
+    "SD_RANGES_M",
+    "HOUSING_ORIGIN_M",
+    "HOUSING_ORIGIN_SD_M",
+    "depth_error",
     "fit_pose_points",
+    "scale_sd_by_range",
     "slate_plane",
     "tilt_deg",
 ]
@@ -288,7 +334,7 @@ SEARCH_IN = 3.0
 
 def _page_at(board_blur: np.ndarray, page_blur: np.ndarray, reach: int):
     """``(dx, dy, score)``: where the page's top-left sits on the board (board
-    px, may be negative) by normalised cross-correlation, the board padded by
+    px, may be negative) by normalized cross-correlation, the board padded by
     `reach` px of its mean so the page may overhang it."""
     pad = cv2.copyMakeBorder(board_blur, reach, reach, reach, reach,
                              cv2.BORDER_CONSTANT, value=float(board_blur.mean()))  # fmt: skip
@@ -327,7 +373,7 @@ def align_template_both(
 
     Both orientations' correlations are kept (2026-10-25): on a
     near-symmetric pattern v4 chose the wrong way up on 17 of 445
-    human-labelled frames (436's 11 of 12), and nothing else it recorded
+    human-labeled frames (436's 11 of 12), and nothing else it recorded
     told them apart; the losing one's correlation is the margin a check
     needs.
 
@@ -337,7 +383,7 @@ def align_template_both(
     (the V-Slates: 14 in, the board ~1.9 in from the edge), so the page is
     first found on the board by cross-correlation (`_page_at`, within
     `SEARCH_IN` beyond any overhang), both ways up, then refined by ECC.
-    (Until 2026-10-23 it was centred on the board, ~1 in off for a V-Slate:
+    (Until 2026-10-23 it was centered on the board, ~1 in off for a V-Slate:
     mission 436's poses settled the wrong way round.)"""
     corners = np.asarray(corners, np.float32)
     s01 = np.linalg.norm(corners[1] - corners[0])
@@ -404,7 +450,7 @@ def align_template_both(
 def slate_plane(reference_points, dpi: int, h_template_to_image, camera_matrix):
     """``(plane, image points, rms px)``, or None: the template's reference
     points as the alignment places them, through production's
-    `pose_from_correspondences` (template px / dpi, in metres). The rms is
+    `pose_from_correspondences` (template px / dpi, in meters). The rms is
     how far a rigid board's pose misses those points: the alignment is a free
     homography, so this is how much of it no real pose explains."""
     tpl = np.asarray(reference_points, np.float32).reshape(-1, 1, 2)
@@ -426,7 +472,7 @@ def slate_plane(reference_points, dpi: int, h_template_to_image, camera_matrix):
 
 
 def board_plane(fit: BoardFit) -> Plane:
-    """The board's plane, in metres. The fit's model is the board with its
+    """The board's plane, in meters. The fit's model is the board with its
     long side 1 (`_outline`), so its translation is in board lengths (12 in);
     the rotation is the same at any scale."""
     tvec = np.asarray(fit.tvec, float).reshape(3) * _BOARD_LONG_IN * INCH_TO_M
@@ -442,45 +488,163 @@ def dot_point(plane: Plane, dot, camera_matrix) -> Optional[np.ndarray]:
 
 # -- 5. the beam ------------------------------------------------------------------------
 
-#: A point is trimmed while it is this many robust SDs off the line (distance
-#: relative to its range: a pose error scales with range), with a 1% floor.
-TRIM_MADS = 3.0
-_TRIM_FLOOR = 0.01
+#: Where the laser leaves the housing, camera space, meters (z = 0): the
+#: median of the 102 accepted slate-pose fits of 2026-10-27 (replay
+#: calibration-v3-replay-20261027T201001Z), each a free line through its own
+#: points, no human input. The 32 human calibrations put it at (-30.9,
+#: -99.4) mm; fishsense-core's `O_DESIGN_M` (104 mm) is their median too, not
+#: the mount's CAD value, which would replace this.
+HOUSING_ORIGIN_M = (-0.0325, -0.0997, 0.0)
+#: Its robust SD across those fits, per axis: fit error and housing
+#: differences together, so it overstates the housings' own (the human
+#: calibrations' 95th percentile is 11 mm from their median).
+HOUSING_ORIGIN_SD_M = 0.003
+#: Points closer than this are one slate hold, one vote (half of all posed
+#: points have another within 10 mm; 279's 1.35 m pair is 2.8 mm apart).
+BURST_M = 0.02
+#: A point agrees with a direction from the housing while it is this far off
+#: it, relative to its range (2026-10-27: 2-5% gave the same answers but 279,
+#: refused as ambiguous at 5%).
+AGREE = 0.03
 
 
-def _line_through(points: np.ndarray):
-    c = points.mean(0)
-    d = np.linalg.svd(points - c)[2][0]
-    return c, (d if d[2] > 0 else -d)
+def _bursts(pts: np.ndarray) -> np.ndarray:
+    """Each point's slate hold: points within `BURST_M` of the nearest one
+    not yet in a hold join it."""
+    hold = -np.ones(len(pts), int)
+    for n, i in enumerate(i for i in np.argsort(pts[:, 2]) if hold[i] < 0):
+        hold[(np.linalg.norm(pts - pts[i], axis=1) < BURST_M) & (hold < 0)] = n
+    return hold
 
 
-def fit_pose_points(points, *, min_frames: int = 3) -> LabelFreeFit:
-    """The beam through the slate points (camera space, metres): trimmed one
-    at a time, the lever-arm gate, the origin where the beam crosses the
-    camera's plane (z = 0), as the label-free fits report it."""
+def _direction(pts: np.ndarray, origin) -> np.ndarray:
+    """The beam's direction from `origin`: the mean of the points' unit
+    directions from it, one weight per frame."""
+    u = pts - np.asarray(origin, float)
+    d = (u / np.linalg.norm(u, axis=1)[:, None]).mean(0)
+    return d / np.linalg.norm(d)
+
+
+def _agreeing(pts: np.ndarray, origin, holds: np.ndarray):
+    """``(indices, votes, rival)``: the points that agree with the direction
+    from `origin` most slate holds agree with (ties: the smaller summed
+    distance), how many holds, and the most holds any direction sharing no
+    point with it has."""
+    o = np.asarray(origin, float)
+    scored = []
+    for p in pts:
+        u = (p - o) / np.linalg.norm(p - o)
+        off = np.linalg.norm(np.cross(pts - o, u), axis=1) / pts[:, 2]
+        inl = np.flatnonzero(off <= AGREE)
+        scored.append((len(set(holds[inl])), -float(off[inl].sum()), tuple(inl)))
+    scored.sort(reverse=True)
+    votes, _, best = scored[0]
+    rival = max((v for v, _, i in scored if not set(i) & set(best)), default=0)
+    return np.array(best), votes, rival
+
+
+# -- 6. the error bar -------------------------------------------------------------------
+
+#: Fewest posed points that are an answer (2026-10-26; was 3).
+MIN_POSE_FRAMES = 2
+#: A posed point's range error, relative (robust SD; see the module).
+POSE_RANGE_SD = 0.0173
+#: The error every answer carries beyond its own frames' (see the module).
+SCALE_SD_FLOOR = 0.015
+#: The ranges the bar is given at, meters; a length takes it at its own depth.
+SD_RANGES_M = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0)
+#: The fish's ranges, over which `scale_sd` is the widest of the bar.
+_FISH_RANGES_M = (0.75, 3.0)
+_BOOTSTRAPS = 400
+_NOISE_DRAWS = 300
+
+
+def depth_error(camera_matrix, reference, beam) -> np.ndarray:
+    """How much deeper `beam` reads each dot than `reference` (each
+    ``(origin, axis)``), at the dots `reference` casts at `SD_RANGES_M`:
+    +0.01 is 1% deep, so lengths come out 1% long."""
+    k = np.asarray(camera_matrix, float)
+    o, a = (np.asarray(v, float) for v in reference)
+    zs = np.asarray(SD_RANGES_M)
+    pixels = []
+    for z in zs:
+        p = k @ (o + ((z - o[2]) / a[2]) * a)
+        pixels.append(p[:2] / p[2])
+    return _ranges_on(k, beam[0], beam[1], pixels) / zs - 1.0
+
+
+def _origin_draw(rng: np.random.Generator) -> np.ndarray:
+    return (
+        np.asarray(HOUSING_ORIGIN_M, float)
+        + np.r_[rng.normal(0.0, HOUSING_ORIGIN_SD_M, 2), 0.0]
+    )
+
+
+def scale_sd_by_range(pts: np.ndarray, holds: np.ndarray, camera_matrix, *,
+                      rng: np.random.Generator | None = None) -> list:  # fmt: skip
+    """``[[range m, SD], ...]`` at `SD_RANGES_M`: the depth error's SD for the
+    beam through `pts` (the points the fit kept, `holds` their slate holds),
+    ``hypot(max(bootstrap, noise), SCALE_SD_FLOOR)`` at each range. Both draw
+    the housing's laser from its spread (`HOUSING_ORIGIN_SD_M`); the
+    bootstrap resamples slate holds (three or more), the noise model moves
+    each hold along its rays by N(0, `POSE_RANGE_SD`): a hold's frames share
+    their pose's error, so repeating them is no more evidence."""
+    rng = rng if rng is not None else np.random.default_rng(0)
+    pts = np.asarray(pts, float)
+    origin = np.asarray(HOUSING_ORIGIN_M, float)
+    nominal = (origin, _direction(pts, origin))
+    ids = np.unique(holds)
+    boot = np.zeros(len(SD_RANGES_M))
+    if len(ids) >= 3:
+        draws = []
+        for _ in range(_BOOTSTRAPS):
+            s = np.concatenate([pts[holds == h] for h in rng.choice(ids, len(ids))])
+            o = _origin_draw(rng)
+            draws.append(depth_error(camera_matrix, nominal, (o, _direction(s, o))))
+        boot = np.std(draws, axis=0)
+    noise = []
+    for _ in range(_NOISE_DRAWS):
+        o = _origin_draw(rng)
+        shift = rng.normal(0.0, POSE_RANGE_SD, len(ids))[np.searchsorted(ids, holds)]
+        moved = pts * (1 + shift[:, None])
+        noise.append(depth_error(camera_matrix, nominal, (o, _direction(moved, o))))
+    sd = np.hypot(np.maximum(boot, np.std(noise, axis=0)), SCALE_SD_FLOOR)
+    return [[float(z), float(v)] for z, v in zip(SD_RANGES_M, sd)]
+
+
+def fit_pose_points(points, *, min_frames: int = MIN_POSE_FRAMES,
+                    camera_matrix=None) -> LabelFreeFit:  # fmt: skip
+    """The beam from the housing's laser (`HOUSING_ORIGIN_M`) through the
+    slate points (camera space, meters): its direction the one most slate
+    holds agree with (`AGREE`), the mean of theirs. No answer with under
+    `min_frames` points (or 2), with no two holds agreeing
+    (``slates_disagree``), or with another direction as well supported
+    (``ambiguous_line``). With `camera_matrix`, its error bar at each range
+    (`scale_sd_by_range`) and the widest of it over the fish's ranges
+    (`scale_sd`)."""
     pts = np.asarray([p for p in points if p is not None], float).reshape(-1, 3)
     idx = [i for i, p in enumerate(points) if p is not None]
-    keep = np.arange(len(pts))
-    seen = dict(used=[idx[i] for i in keep], frames_used=len(keep), pairs=0,
+    seen = dict(used=list(idx), frames_used=len(pts), pairs=0,
                 pair_residual_sd=None)  # fmt: skip
-    if len(pts) < min_frames:
+    if len(pts) < max(min_frames, 2):
         return refused("too_few_frames", **seen)
-    while len(keep) > max(min_frames, 3):
-        c, d = _line_through(pts[keep])
-        r = np.linalg.norm(np.cross(pts[keep] - c, d), axis=1) / pts[keep][:, 2]
-        mad = 1.4826 * np.median(np.abs(r - np.median(r))) + 1e-4
-        worst = int(np.argmax(r))
-        if r[worst] <= max(np.median(r) + TRIM_MADS * mad, _TRIM_FLOOR):
-            break
-        keep = np.delete(keep, worst)
+    holds = _bursts(pts)
+    keep, votes, rival = _agreeing(pts, HOUSING_ORIGIN_M, holds)
+    if votes < 2:
+        return refused("slates_disagree", **seen)
+    if rival >= votes:
+        return refused("ambiguous_line", **seen)
+    keep = np.sort(keep)
     seen.update(used=[idx[i] for i in keep], frames_used=len(keep))
-    try:
-        check_observation_geometry(pts[keep])
-    except CalibrationUnderdeterminedError:
-        return refused("lever_arm_below_0.6m", **seen)
-    c, d = _line_through(pts[keep])
-    origin = c - (c[2] / d[2]) * d
+    origin = np.asarray(HOUSING_ORIGIN_M, float)
+    d = _direction(pts[keep], origin)
+    by_range = sd = None
+    if camera_matrix is not None:
+        by_range = scale_sd_by_range(pts[keep], holds[keep], camera_matrix)
+        lo, hi = _FISH_RANGES_M
+        sd = max(v for z, v in by_range if lo <= z <= hi)
     return accepted(
         laser_position=[float(v) for v in origin], laser_axis=[float(v) for v in d],
-        o_mag_m=float(np.linalg.norm(origin)), **seen,
+        o_mag_m=float(np.linalg.norm(origin)), scale_sd=sd,
+        scale_sd_by_range=by_range, **seen,
     )  # fmt: skip

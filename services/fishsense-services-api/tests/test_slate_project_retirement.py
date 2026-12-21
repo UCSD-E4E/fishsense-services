@@ -1,4 +1,4 @@
-"""Retiring a mission's slate Label Studio project on purpose (0079; the
+"""Retiring a mission's slate Label Studio project on purpose (0091; the
 owner, 2026-10-26).
 
 ``assign-slate-templates`` gave mission 508, a pool test that must never have

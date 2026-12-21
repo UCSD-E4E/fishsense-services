@@ -1,5 +1,232 @@
 # Changelog
 
+## [0.88.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.88.0...v0.88.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deploy:** require the stack before re-running the NRP cert sync ([bb6af7d](https://github.com/UCSD-E4E/fishsense-services/commit/bb6af7df943a934708efa0efd38a714612dd66d6))
+* **deploy:** require the stack before re-running the NRP cert sync ([7174750](https://github.com/UCSD-E4E/fishsense-services/commit/717475037bee4cebc8f03a26a045420e6ff5ac6a))
+
+## [0.88.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.87.0...v0.88.0) (2026-11-12)
+
+
+### Features
+
+* **api:** CCFRP's sites on the map ([ea92341](https://github.com/UCSD-E4E/fishsense-services/commit/ea923415af6d62ebb6d435db00c764f238b440fa))
+* **api:** GPS wins on the map, and CCFRP's sites ([f2a5839](https://github.com/UCSD-E4E/fishsense-services/commit/f2a583969a94df8acc4adac57c6b4be99b14af94))
+
+
+### Bug Fixes
+
+* **api:** GPS wins outright on the map ([166200f](https://github.com/UCSD-E4E/fishsense-services/commit/166200f6e1a1ffe0210f75133f09d7de292adb49))
+* **api:** GPS wins over a mission's site on the map ([c6c10e3](https://github.com/UCSD-E4E/fishsense-services/commit/c6c10e3fd544c5159d8f260c6cc94c3010a8ad54))
+
+## [0.87.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.86.0...v0.87.0) (2026-11-12)
+
+
+### Features
+
+* **api:** the server's phone lengths on the automatic map ([81c2046](https://github.com/UCSD-E4E/fishsense-services/commit/81c2046544f8bdb286cee2114771e44de571d3a9))
+
+## [0.86.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.85.0...v0.86.0) (2026-11-12)
+
+
+### Features
+
+* **mcp:** phone depth, confidence and masks, exactly as stored ([3adf238](https://github.com/UCSD-E4E/fishsense-services/commit/3adf238d817c2f942b88e3ab54853dbcdd52bd06))
+
+## [0.85.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.84.0...v0.85.0) (2026-11-12)
+
+
+### Features
+
+* name the fish on phone captures with BioCLIP, among a region's fish ([fbb2d05](https://github.com/UCSD-E4E/fishsense-services/commit/fbb2d05b348c0101c319b4a37d7cbdde67e37500))
+* name the fish on phone captures with BioCLIP, among a region's fish ([4878f00](https://github.com/UCSD-E4E/fishsense-services/commit/4878f00aaf3aac40084976ad01e7fdc70f8b717a))
+
+## [0.84.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.83.0...v0.84.0) (2026-11-12)
+
+
+### Features
+
+* **web:** a Dataset page for system admins, with every tenant's fish on the map ([3956e9b](https://github.com/UCSD-E4E/fishsense-services/commit/3956e9b342d4df58e543a7c2ddf0c74528ad9883))
+* **web:** a Dataset page for system admins, with every tenant's fish on the map ([d21c9d0](https://github.com/UCSD-E4E/fishsense-services/commit/d21c9d0cacfd44f8ece42bd494f36426955ef6af))
+
+## [0.83.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.82.0...v0.83.0) (2026-11-12)
+
+
+### Features
+
+* show every fish on the Fish page, with how much to trust it ([aa64e81](https://github.com/UCSD-E4E/fishsense-services/commit/aa64e811b75b494ab21cdf61c4d96dbd621f5728))
+* show every fish on the Fish page, with how much to trust it ([eb4ccc3](https://github.com/UCSD-E4E/fishsense-services/commit/eb4ccc36812b27c42ca90e753bb3a2dc389a5e6f))
+
+## [0.82.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.81.0...v0.82.0) (2026-11-12)
+
+
+### Features
+
+* **api:** put every phone mission in a deployment ([3d86d39](https://github.com/UCSD-E4E/fishsense-services/commit/3d86d3939c93211c68eead10d0f36c3d8973c611))
+* **api:** put every phone mission in a deployment ([8a11690](https://github.com/UCSD-E4E/fishsense-services/commit/8a116902ae4c84186c1208453bbefe342000bd20))
+
+## [0.81.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.80.1...v0.81.0) (2026-11-11)
+
+
+### Features
+
+* show the server's phone lengths, unvalidated, on missions and frames ([58959b5](https://github.com/UCSD-E4E/fishsense-services/commit/58959b505c21baa77b77c675c691a0af2fce26a8))
+
+## [0.80.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.80.0...v0.80.1) (2026-11-10)
+
+
+### Bug Fixes
+
+* **api:** keep a pool trial's fish models off the automatic map ([3601b5e](https://github.com/UCSD-E4E/fishsense-services/commit/3601b5e272a542600200da10b07e9271d8eda9ca))
+
+## [0.80.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.79.0...v0.80.0) (2026-11-10)
+
+
+### Features
+
+* run the phone measurement and keep its results, unvalidated ([c46f865](https://github.com/UCSD-E4E/fishsense-services/commit/c46f86580b79acf8c4a2b77fd3cfe39e9e5ce17b))
+
+## [0.79.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.78.3...v0.79.0) (2026-11-10)
+
+
+### Features
+
+* **processor:** measure phone captures as FishSense Mobile does ([fcd217e](https://github.com/UCSD-E4E/fishsense-services/commit/fcd217e55e4be13fcd0e751aace9fd0a1bb7d07c))
+
+
+### Bug Fixes
+
+* **api:** current automatic lengths read a mission at a time ([8181555](https://github.com/UCSD-E4E/fishsense-services/commit/818155568192a9d2a7de7160abb8a25f0df6dc82))
+
+## [0.78.3](https://github.com/UCSD-E4E/fishsense-services/compare/v0.78.2...v0.78.3) (2026-11-10)
+
+
+### Bug Fixes
+
+* **automatic:** a slate pose serves only on its mission's template ([0c04c27](https://github.com/UCSD-E4E/fishsense-services/commit/0c04c27a87bca418d8707a0cd91effa136fe2c9d))
+* **automatic:** a slate pose serves only on its mission's template ([2ad5d86](https://github.com/UCSD-E4E/fishsense-services/commit/2ad5d86d0bb5fdfdbecbb21b9a23f5fd62b27984))
+
+## [0.78.2](https://github.com/UCSD-E4E/fishsense-services/compare/v0.78.1...v0.78.2) (2026-11-10)
+
+
+### Bug Fixes
+
+* **api:** Qui Lagoon is in the Florida Keys ([3759232](https://github.com/UCSD-E4E/fishsense-services/commit/37592329a7e4122d35496d370818097dd599881e))
+* **api:** Qui Lagoon is in the Florida Keys ([31fa051](https://github.com/UCSD-E4E/fishsense-services/commit/31fa0514c0802a1d6875677fc39ff4340681ae16))
+
+## [0.78.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.78.0...v0.78.1) (2026-11-09)
+
+
+### Bug Fixes
+
+* **api:** automatic map no longer times out ([66c0b97](https://github.com/UCSD-E4E/fishsense-services/commit/66c0b97672b7fdfbe24a793861c8f291e24c7b14))
+* **api:** automatic map no longer times out ([acf9701](https://github.com/UCSD-E4E/fishsense-services/commit/acf97014c7a679c6f4398f8bedec91cd2bd15de8))
+
+## [0.78.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.77.0...v0.78.0) (2026-11-09)
+
+
+### Features
+
+* toggle the tenant map between human and automatic labels ([7ea79c7](https://github.com/UCSD-E4E/fishsense-services/commit/7ea79c7cee4e773e062183441b06752757da5c71))
+* toggle the tenant map between human and automatic labels ([b3dd956](https://github.com/UCSD-E4E/fishsense-services/commit/b3dd956d0b9fb4a28bd9007511be3bab654956f6))
+
+## [0.77.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.76.0...v0.77.0) (2026-10-31)
+
+
+### Features
+
+* offer BioCLIP the fish commonly recorded where a mission was ([e85e169](https://github.com/UCSD-E4E/fishsense-services/commit/e85e169c5eda4510c44b13fb8d0556977742acd5))
+* offer BioCLIP the fish commonly recorded where a mission was ([5d34e94](https://github.com/UCSD-E4E/fishsense-services/commit/5d34e9433b8d5bf2678898ad1bb3e9f775f3b640))
+
+## [0.76.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.75.2...v0.76.0) (2026-10-30)
+
+
+### Features
+
+* flag automatic lengths out of distribution for their species ([afa7355](https://github.com/UCSD-E4E/fishsense-services/commit/afa73557fee528227aa1d91acdf611f896578a13))
+
+## [0.75.2](https://github.com/UCSD-E4E/fishsense-services/compare/v0.75.1...v0.75.2) (2026-10-30)
+
+
+### Bug Fixes
+
+* American spelling in the services' prose and docs ([72dc2cf](https://github.com/UCSD-E4E/fishsense-services/commit/72dc2cf318fdbd39c0d6394fd8a04892d45c3ad9))
+
+## [0.75.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.75.0...v0.75.1) (2026-10-30)
+
+
+### Bug Fixes
+
+* **nrp:** count only workers of this release toward a wake ([3917310](https://github.com/UCSD-E4E/fishsense-services/commit/3917310ed7dc86ba3f1b285233a0338b45045186))
+* **nrp:** count only workers of this release toward a wake ([0b09506](https://github.com/UCSD-E4E/fishsense-services/commit/0b095069cd0d871e0ee50040073c07d5a2890d3a))
+* **web:** the automatic section says it agrees with the human length when it does ([39f8233](https://github.com/UCSD-E4E/fishsense-services/commit/39f823342049f214823dc75ceeb44a223f3c4bb5))
+* **web:** the automatic section says it agrees with the human length when it does ([4dec682](https://github.com/UCSD-E4E/fishsense-services/commit/4dec68251deabe78d28ddbdaf197f9c86645cb45))
+
+## [0.75.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.74.0...v0.75.0) (2026-10-30)
+
+
+### Features
+
+* **api:** borrow on the line alone, with a wider bar, when there are no slates to check ([e6d31ee](https://github.com/UCSD-E4E/fishsense-services/commit/e6d31ee4d271163c9f1a4a2556b3563d07fb4cf2))
+* **api:** borrow on the line alone, with a wider bar, when there are no slates to check ([bf9050d](https://github.com/UCSD-E4E/fishsense-services/commit/bf9050dd11ece35e1041769d2c3dcc45cf5c504b))
+
+## [0.74.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.73.0...v0.74.0) (2026-10-30)
+
+
+### Features
+
+* borrow a neighbor's beam for an uncalibrated aim, checked on its own slates ([d5aa52d](https://github.com/UCSD-E4E/fishsense-services/commit/d5aa52d4ccdc5b23e552b991ff29027ec1f72536))
+* borrow a neighbor's beam for an uncalibrated aim, checked on its own slates ([9f43cb0](https://github.com/UCSD-E4E/fishsense-services/commit/9f43cb0ea226ebd6ce2dd0bc9f53f4ed27d0e626))
+
+## [0.73.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.72.0...v0.73.0) (2026-10-30)
+
+
+### Features
+
+* calibrate and measure each laser aim on its own ([77e3105](https://github.com/UCSD-E4E/fishsense-services/commit/77e31059d726cd540123fe2f515d0b4290f6c96b))
+* calibrate and measure each laser aim on its own ([d931e40](https://github.com/UCSD-E4E/fishsense-services/commit/d931e4069a2fc4d52ea0240480cb355b2b336645))
+
+## [0.72.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.71.0...v0.72.0) (2026-10-28)
+
+
+### Features
+
+* cast the slate-pose beam from the housing's laser, with its error bar at each range ([4518f42](https://github.com/UCSD-E4E/fishsense-services/commit/4518f425e4887022d67f1e6ce8e1782ac800b6df))
+* cast the slate-pose beam from the housing's laser, with its error bar at each range ([e9d5ec2](https://github.com/UCSD-E4E/fishsense-services/commit/e9d5ec26eb4e00718be77c2acce7ba9db657a370))
+
+## [0.71.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.70.1...v0.71.0) (2026-10-27)
+
+
+### Features
+
+* **deploy:** turn on the slate-pose calibration ([741bf38](https://github.com/UCSD-E4E/fishsense-services/commit/741bf3854afd65fdbff9b990ba5551cc2ced7f85))
+* **deploy:** turn on the slate-pose calibration ([8adb936](https://github.com/UCSD-E4E/fishsense-services/commit/8adb936a5e6db1a98bd761269b36c0742c066e67))
+
+## [0.70.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.70.0...v0.70.1) (2026-10-27)
+
+
+### Bug Fixes
+
+* American spelling across the website ([11ea1a6](https://github.com/UCSD-E4E/fishsense-services/commit/11ea1a6909d4895de6487300cb22af5d1d3960ad))
+
+## [0.70.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.69.1...v0.70.0) (2026-10-27)
+
+
+### Features
+
+* relaxed slate-pose calibration that answers with its error bar ([41cd538](https://github.com/UCSD-E4E/fishsense-services/commit/41cd53854334a8b579003637b7904af6f1381068))
+
+## [0.69.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.69.0...v0.69.1) (2026-10-27)
+
+
+### Bug Fixes
+
+* **api:** American spelling for the tenant laser-colors list ([eed4964](https://github.com/UCSD-E4E/fishsense-services/commit/eed4964521af8e802a86a1b8e0572f079fbedb68))
+* **api:** American spelling for the tenant laser-colors list ([eb5afd4](https://github.com/UCSD-E4E/fishsense-services/commit/eb5afd4b7e6ce87f4ed05d3737efe218d325eaaf))
+
 ## [0.69.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.68.0...v0.69.0) (2026-10-27)
 
 
@@ -12,7 +239,7 @@
 
 ### Features
 
-* **api:** every mission's laser colours in one read (list_mission_laser_colors) ([7743b85](https://github.com/UCSD-E4E/fishsense-services/commit/7743b8566fcbdb9a966c61e1fd1aa80632719a0e))
+* **api:** every mission's laser colors in one read (list_mission_laser_colors) ([7743b85](https://github.com/UCSD-E4E/fishsense-services/commit/7743b8566fcbdb9a966c61e1fd1aa80632719a0e))
 * automatic slate-pose calibration behind a switch (calibration v4, 0078) ([bb2b8d5](https://github.com/UCSD-E4E/fishsense-services/commit/bb2b8d5ea1d9666dfc38c96c64430504a7e04e9b))
 * automatic slate-pose calibration behind a switch (calibration v4, 0078) ([cf5e428](https://github.com/UCSD-E4E/fishsense-services/commit/cf5e428c3b00ce37966c3397b32a0515b81a8fc1))
 
@@ -29,7 +256,7 @@
 
 ### Features
 
-* backfill laser colours for older automatic dots, read off their renders ([c8ed174](https://github.com/UCSD-E4E/fishsense-services/commit/c8ed174b5fc6d217778e431fab65d96b36d460ec))
+* backfill laser colors for older automatic dots, read off their renders ([c8ed174](https://github.com/UCSD-E4E/fishsense-services/commit/c8ed174b5fc6d217778e431fab65d96b36d460ec))
 
 ## [0.65.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.64.0...v0.65.0) (2026-10-26)
 
@@ -99,7 +326,7 @@
 
 ### Features
 
-* keep the automatic dot's laser colour, and show laser colour everywhere ([c6b8ad7](https://github.com/UCSD-E4E/fishsense-services/commit/c6b8ad7d0b42eb56772703ebb0bda240c25c3794))
+* keep the automatic dot's laser color, and show laser color everywhere ([c6b8ad7](https://github.com/UCSD-E4E/fishsense-services/commit/c6b8ad7d0b42eb56772703ebb0bda240c25c3794))
 * laser point and length from fishsense-core, refusing unmeasurable dots (item 5; contract v21, migration 0071) ([a6b832e](https://github.com/UCSD-E4E/fishsense-services/commit/a6b832ed2048a402893dd1e4a303971180ddd631))
 
 ## [0.59.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.59.0...v0.59.1) (2026-10-26)
@@ -157,15 +384,15 @@
 
 ### Features
 
-* laser predictor v3 (fishsense-core 4.3.0's colour rule) ([8aadbe1](https://github.com/UCSD-E4E/fishsense-services/commit/8aadbe1fcea7ee7c383d514daf076c735310f0cb))
-* **processor:** laser colour and reflection split from fishsense-core, laser predictor v3 (items 7-8; migration 0067) ([e766c45](https://github.com/UCSD-E4E/fishsense-services/commit/e766c45003c49d664665dde60344ef1cbfda81ea))
+* laser predictor v3 (fishsense-core 4.3.0's color rule) ([8aadbe1](https://github.com/UCSD-E4E/fishsense-services/commit/8aadbe1fcea7ee7c383d514daf076c735310f0cb))
+* **processor:** laser color and reflection split from fishsense-core, laser predictor v3 (items 7-8; migration 0067) ([e766c45](https://github.com/UCSD-E4E/fishsense-services/commit/e766c45003c49d664665dde60344ef1cbfda81ea))
 
 
 ### Bug Fixes
 
 * **processor:** calibration guards from fishsense-core (item 6) ([4caf9d1](https://github.com/UCSD-E4E/fishsense-services/commit/4caf9d15035f298b2ffa0e978e5075542bf6ec88))
-* **processor:** read the laser colour where the detector found the dot (review of [#352](https://github.com/UCSD-E4E/fishsense-services/issues/352)) ([dc73f77](https://github.com/UCSD-E4E/fishsense-services/commit/dc73f77c9757d007b6a2052ab62a3a64596c98fc))
-* **processor:** v4 finds the template page on the board before ECC, not centred ([b19d086](https://github.com/UCSD-E4E/fishsense-services/commit/b19d086fb751fe7fbd159e5c85b7d310e41cd05f))
+* **processor:** read the laser color where the detector found the dot (review of [#352](https://github.com/UCSD-E4E/fishsense-services/issues/352)) ([dc73f77](https://github.com/UCSD-E4E/fishsense-services/commit/dc73f77c9757d007b6a2052ab62a3a64596c98fc))
+* **processor:** v4 finds the template page on the board before ECC, not centered ([b19d086](https://github.com/UCSD-E4E/fishsense-services/commit/b19d086fb751fe7fbd159e5c85b7d310e41cd05f))
 
 ## [0.55.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.54.1...v0.55.0) (2026-10-24)
 
@@ -503,8 +730,8 @@
 
 ### Features
 
-* **web:** show fish lengths in millimetres ([a89dc78](https://github.com/UCSD-E4E/fishsense-services/commit/a89dc78e673a4897e13da0e98b9279ab9459706a))
-* **web:** show fish lengths in millimetres ([4ecf34d](https://github.com/UCSD-E4E/fishsense-services/commit/4ecf34de8cf64ac68504d5380b8eefcbbbe3d240))
+* **web:** show fish lengths in millimeters ([a89dc78](https://github.com/UCSD-E4E/fishsense-services/commit/a89dc78e673a4897e13da0e98b9279ab9459706a))
+* **web:** show fish lengths in millimeters ([4ecf34d](https://github.com/UCSD-E4E/fishsense-services/commit/4ecf34de8cf64ac68504d5380b8eefcbbbe3d240))
 
 ## [0.27.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.27.0...v0.27.1) (2026-10-21)
 
@@ -1106,7 +1333,7 @@
 * **processor:** head/tail prediction, SAM 3.1 on the GPU role with the Mask R-CNN fallback ([ce9e0b0](https://github.com/UCSD-E4E/fishsense-services/commit/ce9e0b0287a20c4c6090f2349684bcead81d1c0f))
 * **processor:** laser calibration kernels, gates and checkerboard detection ([fac8d4e](https://github.com/UCSD-E4E/fishsense-services/commit/fac8d4e6eed174de527888752a414cdc083b856f))
 * **processor:** laser depth and measure-fish geometry on the light role ([ea3c777](https://github.com/UCSD-E4E/fishsense-services/commit/ea3c7773a4611325be7800e17eef70ccc6eb461d))
-* **processor:** laser-label judgement, the auto-accept gate and remediation planning on the light role ([c7d14d6](https://github.com/UCSD-E4E/fishsense-services/commit/c7d14d6a195ec5329834c619e6828e8ff5f71a1c))
+* **processor:** laser-label judgment, the auto-accept gate and remediation planning on the light role ([c7d14d6](https://github.com/UCSD-E4E/fishsense-services/commit/c7d14d6a195ec5329834c619e6828e8ff5f71a1c))
 * **processor:** model weights from Garage, verified by fishsense-core ([a647551](https://github.com/UCSD-E4E/fishsense-services/commit/a6475512b62eef56b6e682a922198a97fc800866))
 * **processor:** port stage 1's clustering kernel and workflow ([9eaaca9](https://github.com/UCSD-E4E/fishsense-services/commit/9eaaca92645d0ec2f2760d7886e109b6572c57e6))
 * **processor:** read staged frames and write a tenant's JPEGs by the ref it is handed ([e151cb7](https://github.com/UCSD-E4E/fishsense-services/commit/e151cb71fccc76236424b3b9854226b317ecea90))

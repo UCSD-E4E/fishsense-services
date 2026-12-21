@@ -30,9 +30,9 @@ laser where the beam meets the slate (a reflection, or the detector on the
 slate's pattern), and its range is wrong. Session 77 had 33 of its 60 detector
 dots 35-41 px off its line, in one run of frames, and fitted with them its
 vanishing point moved from the paper's -2069 px to -3732 px, standard error
-1510 px; without them, on cscw's features and the labelled line, -2069 px,
+1510 px; without them, on cscw's features and the labeled line, -2069 px,
 0.8 px (77 itself is refused below). cscw never met this: its fits used human
-dots on human-labelled slate frames. The dots are gated on the dive's line
+dots on human-labeled slate frames. The dots are gated on the dive's line
 (above), or, with none, the RANSAC line through the frames' own dots
 (`fit_dive_line`'s 4 px inliers: the most dots that agree) -- which gates
 only: the fit is then given no line and takes cscw's fallback, the direction
@@ -64,12 +64,19 @@ from fishsense_services_contracts.automatic_results import (
     AutomaticCalibrationResult,
     FitAutomaticCalibrationInput,
 )
+from fishsense_services_contracts.calibration_borrow import (
+    BorrowCheckInput,
+    BorrowCheckReport,
+)
 from fishsense_services_contracts.calibration_v3 import (
     CalibrationDraw,
     CalibrationV3Report,
     ReplayCalibrationInput,
 )
 from fishsense_services_processor.automatic_calibration import pose, v3
+from fishsense_services_processor.automatic_calibration.borrow import (
+    check_borrowed_beam,
+)
 
 __all__ = [
     "AutomaticCalibrationActivities",
@@ -217,7 +224,9 @@ def replay_v3(
     (parallel to `kept`: each frame's dot on its automatically posed slate,
     camera-space m; None: not posed) the beam is fitted through them
     (calibration v4, `pose.fit_pose_points`): v3's screen, consensus and
-    check are kept."""
+    check are kept, two posed slates are an answer, and the fit carries its
+    error bar (`scale_sd`; 2026-10-27), at each range from the housing's laser
+    (`scale_sd_by_range`, contract v26)."""
     pairs_of = pairs_of or sc.pair_scales
     dots = np.array([[f.x, f.y] for f in kept], float).reshape(-1, 2)
     dive_line = mission_line(payload.line_dots) if payload.line_dots else None
@@ -227,7 +236,8 @@ def replay_v3(
         idx = list(indices)
         if points is not None:
             return pose.fit_pose_points([points[i] for i in idx],
-                                        min_frames=v3.MIN_FRAMES)  # fmt: skip
+                                        min_frames=pose.MIN_POSE_FRAMES,
+                                        camera_matrix=payload.camera_matrix)  # fmt: skip
         if sizes is not None:
             # No gate in the replay: its draws are what set the threshold.
             return v3.fit_known_sizes(dots[idx], [sizes[i] for i in idx],
@@ -244,7 +254,9 @@ def replay_v3(
             return fit([idx[i] for i in local])
 
         return v3.calibrate_v3(slate_xy=dots[idx], dive_line=dive_line, other_xy=others,
-                               camera_matrix=payload.camera_matrix, fit=sub_fit)  # fmt: skip
+                               camera_matrix=payload.camera_matrix, fit=sub_fit,
+                               min_frames=(v3.MIN_FRAMES if points is None
+                                           else pose.MIN_POSE_FRAMES))  # fmt: skip
 
     main = run(range(len(kept)))
     f = main.fit
@@ -263,6 +275,7 @@ def replay_v3(
         size_ratio=None if f is None else f.size_ratio,
         se_px=None if f is None else f.se_px,
         scale_sd=None if f is None else f.scale_sd,
+        scale_sd_by_range=f.scale_sd_by_range if accepted else None,
         gross_dropped=main.gross_dropped, consensus_dropped=main.consensus_dropped,
         rival=main.rival, check_dots=main.check.dots,
         check_median_px=main.check.median_px,
@@ -447,5 +460,17 @@ class AutomaticCalibrationActivities:  # pylint: disable=too-few-public-methods
             payload.mission_id, report.outcome, report.refusal_reason,
             report.frames_used, report.check_median_px, report.check_within_share,
             len(report.draws),
+        )  # fmt: skip
+        return report
+
+    @activity.defn(name="check_borrowed_beam")
+    async def check_borrowed_beam(self, request: BorrowCheckInput) -> BorrowCheckReport:
+        """The checked borrow's check (`borrow`): the lender's beam against
+        the borrower's posed slate points. No image is read."""
+        report = check_borrowed_beam(request)
+        activity.logger.info(
+            "dive=%s borrow check of %s: %s (%s) ratio=%s holds=%d points=%d",
+            request.mission_id, request.lender_id, report.outcome,
+            report.refusal_reason, report.depth_ratio, report.holds, report.points,
         )  # fmt: skip
         return report

@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { formatLength } from "@/lib/captures";
-import { automaticOverlay, statusLabel, type AutomaticFrame } from "@/lib/automatic";
-import { colourLabel } from "@/lib/laser-colour";
+import { formatLength, formatLengthWithError } from "@/lib/captures";
+import { againstHuman, automaticOverlay, statusLabel, type AutomaticFrame } from "@/lib/automatic";
+import { colorLabel } from "@/lib/laser-color";
 
 /**
  * What the automatic run made of this frame (the owner, 2026-10-21: review the
  * automatic process here). Always marked automatic and unvalidated, and kept
  * apart from the measurement above. The points and mask are drawn on the
  * render they were predicted on: SAM's mask in teal, the laser dot, and the
- * head (snout colour) and tail (fork colour).
+ * head (snout color) and tail (fork color).
  */
 export function AutomaticSection({
   frame,
@@ -24,10 +24,20 @@ export function AutomaticSection({
   reviewHref?: string | null;
 }) {
   const overlay = automaticOverlay(frame);
-  const difference =
-    frame.length_m != null && humanLengthM
-      ? ((frame.length_m - humanLengthM) / humanLengthM) * 100
-      : null;
+  const against = againstHuman(frame.length_m, frame.length_sd_m, humanLengthM);
+  const signed = against ? `${against.percent >= 0 ? "+" : ""}${against.percent.toFixed(1)}%` : "";
+  // How the run reads against the measurement above: agreeing within its error
+  // bar, differing outside it, or (no error bar) measured separately -- never
+  // that it "isn't the measurement above" when the two agree (the owner,
+  // 2026-10-30).
+  const summary =
+    against?.kind === "agrees"
+      ? "What the automatic run found on this frame. It agrees with the measurement above, within its error."
+      : against?.kind === "differs"
+        ? `What the automatic run found on this frame. It differs from the measurement above by ${signed}, outside its error.`
+        : against
+          ? "What the automatic run found on this frame, measured separately from the measurement above."
+          : "What the automatic run found on this frame.";
   return (
     <section className="mt-5 rounded-card border border-line bg-surface px-6 py-5">
       <div className="mb-3 flex flex-wrap items-baseline gap-3">
@@ -38,7 +48,7 @@ export function AutomaticSection({
         <span className="text-sm text-fg-2">
           {figure
             ? "What the automatic run found on this frame. Review it here."
-            : <>What the automatic run found on this frame. It isn&apos;t the measurement above.</>}
+            : summary}
         </span>
         {reviewHref && (
           <Link href={reviewHref} className="ml-auto text-sm font-medium text-teal-fg hover:underline">
@@ -64,7 +74,7 @@ export function AutomaticSection({
                 aria-label="The automatic result: the fish mask, the laser dot, and the head and tail"
               >
                 <defs>
-                  {/* The mask is greyscale, 255 on the fish: its brightness becomes teal's opacity. */}
+                  {/* The mask is grayscale, 255 on the fish: its brightness becomes teal's opacity. */}
                   <filter id="automatic-mask" colorInterpolationFilters="sRGB">
                     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="alpha" />
                     <feFlood floodColor="#00AAA5" />
@@ -99,21 +109,26 @@ export function AutomaticSection({
         <dl className="grid min-w-0 flex-[1_1_260px] grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2.5 text-sm">
           <Row label="Result">{statusLabel(frame.status)}</Row>
           <Row label="Length">
-            {frame.length_m != null ? formatLength(frame.length_m) : frame.refusal ?? "—"}
+            {frame.length_m != null
+              ? formatLengthWithError(frame.length_m, frame.length_sd_m)
+              : frame.refusal ?? "—"}
           </Row>
-          {difference != null && (
+          {against && (
             <Row label="Against the human">
-              {difference >= 0 ? "+" : ""}
-              {difference.toFixed(1)}% ({formatLength(humanLengthM)})
+              {signed} ({formatLength(humanLengthM)})
+              {against.kind === "agrees" && " · within the error"}
+              {against.kind === "differs" && " · outside the error"}
             </Row>
           )}
           <Row label="Laser depth">{frame.depth_m != null ? `${frame.depth_m.toFixed(2)} m` : "—"}</Row>
           {frame.laser && (
-            <Row label="Laser colour">{colourLabel(frame.laser_color, frame.laser_color_margin, frame.laser_color_source)}</Row>
+            <Row label="Laser color">{colorLabel(frame.laser_color, frame.laser_color_margin, frame.laser_color_source)}</Row>
           )}
           <Row label="Calibration">
             {frame.calibration_source === "label_free"
-              ? "Label-free fit"
+              ? frame.length_sd_m != null
+                ? "Label-free fit (± is the calibration's error, 1 SD)"
+                : "Label-free fit"
               : frame.calibration_source === "stored"
                 ? "The mission's stored calibration"
                 : "—"}
@@ -124,6 +139,13 @@ export function AutomaticSection({
               ? `${frame.species}${frame.species_probability != null ? ` (${Math.round(frame.species_probability * 100)}%)` : ""}`
               : "—"}
           </Row>
+          {speciesNote(frame.species_length_flag, frame.species_max_length_m) && (
+            <Row label="For its species">
+              <span className="font-medium text-warn">
+                {speciesNote(frame.species_length_flag, frame.species_max_length_m)}
+              </span>
+            </Row>
+          )}
           <Row label="Model">
             <span className="font-mono text-[13px] text-fg-2">
               {[frame.checkpoint, frame.core_version && `core ${frame.core_version}`].filter(Boolean).join(" · ") || "—"}
@@ -136,7 +158,21 @@ export function AutomaticSection({
   );
 }
 
-function Points({ overlay }: { overlay: NonNullable<ReturnType<typeof automaticOverlay>> }) {
+// The length against its species (the API's `species_length`, 2026-10-30):
+// over the published maximum is impossible for it -- a calibration, the
+// points, or the species is wrong -- and far outside its typical range is
+// worth a second look. Nothing when it is usual.
+function speciesNote(flag: string | null | undefined, maxM: number | null | undefined): string | null {
+  if (flag === "over_max") {
+    const max = maxM != null ? ` (${Math.round(maxM * 100)} cm)` : "";
+    return `Longer than the species' recorded maximum${max}: check the calibration, the head and tail, or the species`;
+  }
+  if (flag === "long") return "Unusually long for this species: worth a second look";
+  if (flag === "short") return "Unusually short for this species: worth a second look";
+  return null;
+}
+
+function Points({ overlay }:{ overlay: NonNullable<ReturnType<typeof automaticOverlay>> }) {
   const r = overlay.width / 110;
   const { head, tail, laser } = overlay;
   return (

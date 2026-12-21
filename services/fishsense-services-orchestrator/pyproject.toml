@@ -1,6 +1,6 @@
 [project]
 name = "fishsense-services-orchestrator"
-version = "0.69.0"
+version = "0.88.1"
 description = "FishSense v2 orchestrator: Temporal workflows, ported from v1's api-worker."
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -25,6 +25,9 @@ dependencies = [
     "pyyaml>=6.0",
     # Slate PDFs: their page aspect for Label Studio (v1's populate/sync).
     "pymupdf>=1.24.0",
+    # A phone mask's box for the species crop (phone_species). Already here
+    # through label-studio-sdk; named, as this package reads it.
+    "pillow>=10.0",
 ]
 
 [project.scripts]

@@ -232,7 +232,7 @@ def _no_persons_slate_work(marker: str) -> str:
     """Dive `d` holds no person's slate work: no live slate marker on a
     canonical frame, and no live slate label in a real project that the
     detector did not queue. Its own queued rows don't count, so this stays
-    true while they are labelled, and goes false for good once a person marks
+    true while they are labeled, and goes false for good once a person marks
     a slate (the marker path then owns the dive)."""
     return f"""
     NOT EXISTS (
@@ -683,7 +683,7 @@ async def slate_label_studio_projects(
     conn: AsyncConnection, tenant_id: uuid.UUID
 ) -> list[int]:
     """The tenant's Label Studio projects holding live slate labels, but not a
-    retired one (0079; mission 508's pool-test project, 2026-10-26): it may be
+    retired one (0091; mission 508's pool-test project, 2026-10-26): it may be
     deleted in Label Studio, and a kept live label in it must not fail every
     sync run."""
     rows = await conn.execute(

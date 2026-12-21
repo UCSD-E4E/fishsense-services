@@ -47,6 +47,10 @@ from fishsense_services_api.laser_colour_store import (
     dot_colour_columns,
     dot_colour_join,
 )
+from fishsense_services_api.species_length import (
+    SpeciesReference,
+    species_length_flag,
+)
 
 __all__ = [
     "AutomaticCalibration",
@@ -73,7 +77,7 @@ class AutomaticFrame:
     #: Full-frame pixels of the render below.
     laser: Point | None
     laser_confidence: float | None
-    #: The dot's colour as the laser kernel read it, and how clearly (0072);
+    #: The dot's color as the laser kernel read it, and how clearly (0072);
     #: None when it gave no reading, and on every row from before.
     laser_color: str | None
     laser_color_margin: float | None
@@ -112,17 +116,26 @@ class AutomaticFrame:
     mask_key: str | None
     mask_width: int | None
     mask_height: int | None
+    #: The mask's SHA-256 as stored, so a copy can be checked.
+    mask_sha256: str | None
     #: The current length, or the refusal; None when there is none now.
     length_m: float | None
     depth_m: float | None
     refusal: str | None
     calibration_source: str | None
+    #: The length's calibration error, 1 SD: the length times its
+    #: calibration's scale SD (0079); None where the calibration has none.
+    length_sd_m: float | None
     measurement_algorithm: str | None
     measurement_algorithm_version: str | None
     species: str | None
     species_probability: float | None
     species_margin: float | None
     species_top5: list = field(default_factory=list)
+    #: The species' published maximum (0084), and the length judged against
+    #: it and the species' typical range (`species_length`).
+    species_max_length_m: float | None = None
+    species_length_flag: str | None = None
 
 
 async def automatic_frame(
@@ -137,10 +150,15 @@ async def automatic_frame(
                        r.width AS render_width, r.height AS render_height,
                        pm.bucket AS mask_bucket, pm.object_key AS mask_key,
                        pm.width AS mask_width, pm.height AS mask_height,
+                       pm.sha256 AS mask_sha256,
                        m.length_m, m.depth_m, m.refusal, m.calibration_source,
+                       m.length_m * calibration_sd_at(alc.scale_sd_by_range, alc.scale_sd, m.depth_m)
+                           AS length_sd_m,
                        m.algorithm AS m_algorithm,
                        m.algorithm_version AS m_algorithm_version,
                        s.predicted_choice, s.top1_probability, s.margin, s.top5,
+                       sr.max_length_m AS sr_max, sr.log_median AS sr_median,
+                       sr.log_mad AS sr_mad,
                        {dot_colour_columns("h")},
                        k.status AS k_status, k.head_x AS k_head_x,
                        k.head_y AS k_head_y, k.tail_x AS k_tail_x,
@@ -168,10 +186,16 @@ async def automatic_frame(
                 LEFT JOIN current_automatic_measurements m
                   ON m.tenant_id = h.tenant_id AND m.capture_id = h.capture_id
                  AND m.automatic_head_tail_prediction_id = h.id
+                LEFT JOIN automatic_laser_calibrations alc
+                  ON alc.tenant_id = m.tenant_id
+                 AND alc.id = m.automatic_laser_calibration_id
                 LEFT JOIN current_automatic_species_predictions s
                   ON s.tenant_id = h.tenant_id AND s.capture_id = h.capture_id
                  AND s.automatic_head_tail_prediction_id = h.id
                  AND s.status = 'predicted'
+                LEFT JOIN species_length_references sr
+                  ON sr.scientific_name = substring(
+                      s.predicted_choice from '\\(([^()]*)\\)\\s*$')
                 WHERE h.tenant_id = :t AND h.capture_id = :c
                 """),
             {"t": tenant_id, "c": capture_id},
@@ -215,16 +239,25 @@ async def automatic_frame(
         mask_key=row.mask_key,
         mask_width=row.mask_width,
         mask_height=row.mask_height,
+        mask_sha256=row.mask_sha256,
         length_m=row.length_m,
         depth_m=row.depth_m,
         refusal=row.refusal,
         calibration_source=row.calibration_source,
+        length_sd_m=row.length_sd_m,
         measurement_algorithm=row.m_algorithm,
         measurement_algorithm_version=row.m_algorithm_version,
         species=row.predicted_choice,
         species_probability=row.top1_probability,
         species_margin=row.margin,
         species_top5=list(row.top5 or []),
+        species_max_length_m=row.sr_max,
+        species_length_flag=species_length_flag(
+            row.length_m,
+            None if row.sr_max is None
+            else SpeciesReference(row.sr_max, log_median=row.sr_median,
+                                  log_mad=row.sr_mad),
+        ),  # fmt: skip
     )
 
 
@@ -240,6 +273,10 @@ class AutomaticCalibration:
     created_at: datetime
     #: ``size_constancy`` or ``slate_pose`` (0078).
     method: str = "size_constancy"
+    #: The lengths' scale SD on it (0079); None where none was measured.
+    scale_sd: float | None = None
+    #: That SD at each range, ``[[range m, SD], ...]`` (0080).
+    scale_sd_by_range: list | None = None
 
 
 @dataclass(frozen=True)
@@ -277,6 +314,22 @@ class MissionAutomatic:
     within_10_pct: int
 
 
+#: A mission's current lengths, each with its frame's human length when the
+#: frame has exactly one. Filtered on the view's own ``mission_id`` (0086),
+#: which its DISTINCT ON keys, so the read stays inside the mission. Filtered
+#: through ``captures`` instead, the view built the whole tenant's lengths
+#: first: past the app role's 30 s timeout on production (2026-11-09).
+_MISSION_LENGTHS_SQL = """
+    SELECT m.capture_id, m.length_m, m.refusal,
+           (SELECT CASE WHEN count(*) = 1 THEN max(o.length_m) END
+            FROM observations o
+            WHERE o.tenant_id = m.tenant_id AND o.capture_id = m.capture_id
+              AND o.method = 'laser') AS human_m
+    FROM current_automatic_measurements m
+    WHERE m.tenant_id = :t AND m.mission_id = :m
+"""
+
+
 async def mission_automatic(
     conn: AsyncConnection, tenant_id: uuid.UUID, mission_id: uuid.UUID
 ) -> MissionAutomatic:
@@ -308,12 +361,18 @@ async def mission_automatic(
     calibration = (
         await conn.execute(
             text("""
-                SELECT outcome, refusal_reason, algorithm_version, frames_used,
-                       pair_count, size_ratio, se_px, created_at, method
-                FROM current_automatic_laser_calibrations
-                WHERE tenant_id = :t AND mission_id = :m
-                -- One per method (0078): the one the lengths would use.
-                ORDER BY outcome = 'accepted' DESC, method = 'slate_pose' DESC
+                SELECT a.outcome, a.refusal_reason, a.algorithm_version,
+                       a.frames_used, a.pair_count, a.size_ratio, a.se_px,
+                       a.created_at, a.method,
+                       x.scale_sd, x.scale_sd_by_range
+                FROM current_automatic_laser_calibrations a
+                JOIN automatic_laser_calibrations x
+                  ON x.tenant_id = a.tenant_id AND x.id = a.id
+                WHERE a.tenant_id = :t AND a.mission_id = :m
+                -- One per method (0078) and aim (0081): the one the first
+                -- aim's lengths would use.
+                ORDER BY x.aim, a.outcome = 'accepted' DESC,
+                         a.method = 'slate_pose' DESC
                 LIMIT 1
                 """),
             params,
@@ -322,24 +381,19 @@ async def mission_automatic(
     lengths_use = (
         await conn.execute(
             text("""
-                SELECT calibration_source FROM automatic_measurement_calibrations
-                WHERE tenant_id = :t AND mission_id = :m
+                SELECT mc.calibration_source FROM automatic_measurement_calibrations mc
+                JOIN automatic_laser_calibrations x
+                  ON x.tenant_id = mc.tenant_id AND x.id = mc.automatic_laser_calibration_id
+                WHERE mc.tenant_id = :t AND mc.mission_id = :m
+                -- One per aim (0081): the first's.
+                ORDER BY x.aim LIMIT 1
                 """),
             params,
         )
     ).scalar_one_or_none()
     measured = (
         await conn.execute(
-            text("""
-                SELECT m.capture_id, m.length_m, m.refusal,
-                       (SELECT CASE WHEN count(*) = 1 THEN max(o.length_m) END
-                        FROM observations o
-                        WHERE o.tenant_id = m.tenant_id AND o.capture_id = m.capture_id
-                          AND o.method = 'laser') AS human_m
-                FROM current_automatic_measurements m
-                JOIN captures c ON c.tenant_id = m.tenant_id AND c.id = m.capture_id
-                WHERE m.tenant_id = :t AND c.mission_id = :m
-                """),
+            text(_MISSION_LENGTHS_SQL),
             params,
         )
     ).all()

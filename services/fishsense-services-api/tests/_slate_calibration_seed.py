@@ -392,7 +392,7 @@ async def ls_project(
     retired_reason: str | None = None,
 ) -> None:
     """A recorded Label Studio project (0020); `retired_reason` retires it
-    (0079)."""
+    (0091)."""
     await run(
         engine,
         "INSERT INTO label_studio_projects (tenant_id, mission_id, kind, "

@@ -1,4 +1,5 @@
-"""Observations over HTTP: every measured fish, Lite and Mobile alike.
+"""Observations over HTTP: every fish, Lite and Mobile alike, each with how
+much it is trusted: a person's, or automatic (the owner, 2026-11-11).
 
 PLAN.md §4.9, Phase 1 of §9.26. For any member of the tenant:
 
@@ -43,7 +44,7 @@ from fishsense_services_api.observation_store import (
 )
 from fishsense_services_api.place_naming import PlaceNamer
 from fishsense_services_api.summary_store import tenant_summary
-from fishsense_services_api.tenant_regions_store import tenant_regions
+from fishsense_services_api.tenant_regions_store import Source, tenant_regions
 from fishsense_services_api.tenant_stores import NoTenantStore, TenantStores
 
 __all__ = ["add_observation_routes"]
@@ -95,6 +96,13 @@ class ObservationView(BaseModel):
     #: A presigned GET of the photo, valid for an hour: a phone's own image,
     #: or a Lite frame's render; None until a Lite frame is rendered.
     photo_url: str | None
+    #: How much the length is trusted (the owner, 2026-11-11): ``person``,
+    #: measured by a person; ``automatic``, a model's and not yet reviewed.
+    #: An automatic fish's page is its frame's
+    #: (``/missions/{number}/frames/{capture_id}``), not ``/observations``.
+    trust: Literal["person", "automatic"] = "person"
+    #: One standard deviation of the length, where its calibration says.
+    length_sd_m: float | None = None
 
 
 class SpeciesCountView(BaseModel):
@@ -116,11 +124,11 @@ class LaserEvidenceView(BaseModel):
     depth_m: float | None
     range_m: float | None
     calibration_producer: str | None
-    #: In the labelled frame's pixels.
+    #: In the labeled frame's pixels.
     dot: Point | None
     head: Point | None
     tail: Point | None
-    #: The labeller's colour for the dot, ``red`` or ``green``, or None.
+    #: The labeler's color for the dot, ``red`` or ``green``, or None.
     color: str | None
 
 
@@ -147,7 +155,7 @@ class ObservationDetailView(BaseModel):
     #: The phone's snout and fork (``method == "lidar"``).
     device_points: DevicePointsView | None
     #: The photo's size in pixels when it is the frame's render (a Lite
-    #: fish), for drawing the labelled points on it; None otherwise.
+    #: fish), for drawing the labeled points on it; None otherwise.
     photo_size: PhotoSize | None = None
 
 
@@ -250,6 +258,8 @@ def add_observation_routes(
             place_name=found.place_name or found.derived_place_name,
             client_capture_uuid=found.client_capture_uuid,
             photo_url=photo_url(slug, found),
+            trust=found.trust,
+            length_sd_m=found.length_sd_m,
         )
 
     @app.get(
@@ -268,11 +278,12 @@ def add_observation_routes(
         operation_id="get_tenant_regions",
         response_model=TenantRegionsView,
     )
-    async def regions(member: Member) -> TenantRegionsView:
+    async def regions(member: Member, source: Source = "human") -> TenantRegionsView:
         """Where the tenant's wild fish were measured, by broad region, for
-        its Today map (`tenant_regions_store`). Fish models are left off."""
+        its Today map (`tenant_regions_store`). Fish models are left off.
+        ``source=automatic`` counts the automatic lengths: unvalidated."""
         async with tenant_transaction(engine, member.tenant_id) as conn:
-            found = await tenant_regions(conn, member.tenant_id)
+            found = await tenant_regions(conn, member.tenant_id, source=source)
         return TenantRegionsView(
             regions=[TenantRegionView(**asdict(r)) for r in found.regions],
             elsewhere=found.elsewhere,
@@ -320,6 +331,11 @@ def add_observation_routes(
                         else None
                     ),
                     fish=[MeasuredFish(fish_id=f, length_m=n) for f, n in c.fish],
+                    phone=(
+                        None
+                        if c.phone is None
+                        else PhoneLengthView(status=c.phone[0], length_m=c.phone[1])
+                    ),
                 )
                 for c in page
             ],
@@ -354,13 +370,17 @@ def add_observation_routes(
         device: Literal["lite", "mobile", "other"] | None = None,
         mission: Annotated[int | None, Query(ge=0)] = None,
         species: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        trust: Literal["person", "automatic"] | None = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         before: str | None = None,
         page: Annotated[int | None, Query(ge=1)] = None,
     ) -> ObservationPage:
         """Newest first, a page at a time: by number (``page``, from 1, of
         ``limit`` each) or after a cursor (``before``, the last page's
-        ``next``), not both. ``total`` is how many there are in all."""
+        ``next``), not both. ``total`` is how many there are in all.
+        ``trust`` keeps a person's fish or the automatic ones; the default,
+        every fish, reads the automatic lengths too, which costs seconds in a
+        large tenant."""
         if page is not None and before is not None:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -378,6 +398,7 @@ def add_observation_routes(
                 photo_bucket=bucket(slug),
                 mission=mission,
                 species=species,
+                trust=trust,
             )
         listed, more = found.observations[:limit], len(found.observations) > limit
         if namer is not None:
@@ -465,6 +486,15 @@ class CaptureCardView(BaseModel):
     photo_url: str | None
     #: Empty for a capture with no measured fish.
     fish: list[MeasuredFish]
+    #: A phone capture's current server result (2026-11-10): unvalidated,
+    #: never a measured fish. None when the server never measured it.
+    phone: "PhoneLengthView | None" = None
+
+
+class PhoneLengthView(BaseModel):
+    #: ``measured``, or why not (`phone_measurement_api`).
+    status: str
+    length_m: float | None
 
 
 class CaptureCardPage(BaseModel):
