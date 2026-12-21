@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.89.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.88.1...v0.89.0) (2026-12-21)
+
+
+### Features
+
+* **api:** retire a slate Label Studio project with a fingerprinted plan ([f9aac2d](https://github.com/UCSD-E4E/fishsense-services/commit/f9aac2da0f87c024e7e0611b6483136393e6a28e))
+* move-missions, moving missions between tenants ([e0a5076](https://github.com/UCSD-E4E/fishsense-services/commit/e0a5076dba25ebf28853a1be6aa5cb7eb6d1e735))
+* time every page and API request, and every Postgres statement ([4cacced](https://github.com/UCSD-E4E/fishsense-services/commit/4caccedf35bee9a9dc6f656f05d7540ff7e80dde))
+* walk up the tree for a mission's species region; Unknown REEF Region ([220543f](https://github.com/UCSD-E4E/fishsense-services/commit/220543fb7e2ddf36abb124f3458dc5ee552a5fcc))
+
+
+### Bug Fixes
+
+* **api:** renumber the project-retirement migration to 0092 ([bb2fb75](https://github.com/UCSD-E4E/fishsense-services/commit/bb2fb7593c1c638446003ee764127d0e057433de))
+
 ## [0.88.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.88.0...v0.88.1) (2026-12-21)
 
 
