@@ -33,6 +33,9 @@ from fishsense_services_orchestrator.ops.focal_lengths.workflow import (
 from fishsense_services_orchestrator.ops.paths.workflow import (
     RepairMovedCapturePathsWorkflow,
 )
+from fishsense_services_orchestrator.ops.label_import.workflow import (
+    ImportLabelStudioExportWorkflow,
+)
 from fishsense_services_orchestrator.ops.mobile_import.workflow import (
     ImportFsmExportWorkflow,
 )
@@ -57,6 +60,7 @@ def test_the_ops_stage_serves_its_workflows():
         BackfillFocalLengthsWorkflow,
         RegroupMissionWorkflow,
         ImportFsmExportWorkflow,
+        ImportLabelStudioExportWorkflow,
     }
 
 
@@ -76,6 +80,8 @@ def test_its_activities_build_from_the_nas_and_label_studio_settings(monkeypatch
         "regroup_dive",
         "plan_fsm_import",
         "import_fsm_captures",
+        "plan_label_import",
+        "import_label_studio_labels",
     }
 
 

@@ -13,6 +13,7 @@ from temporalio.client import ScheduleOverlapPolicy
 from fishsense_services_api.capture_path_store import CapturePathCatalog
 from fishsense_services_api.checksum_store import ChecksumCatalog
 from fishsense_services_api.focal_length_store import FocalLengthCatalog
+from fishsense_services_api.label_import_store import LabelImportCatalog
 from fishsense_services_api.mobile_import_store import MobileImportCatalog
 from fishsense_services_api.regroup_store import RegroupCatalog
 from fishsense_services_contracts.object_store import ObjectStoreConnection
@@ -48,6 +49,12 @@ from fishsense_services_orchestrator.ops.paths.activities import (
 )
 from fishsense_services_orchestrator.ops.paths.workflow import (
     RepairMovedCapturePathsWorkflow,
+)
+from fishsense_services_orchestrator.ops.label_import.activities import (
+    LabelImportActivities,
+)
+from fishsense_services_orchestrator.ops.label_import.workflow import (
+    ImportLabelStudioExportWorkflow,
 )
 from fishsense_services_orchestrator.ops.mobile_import.activities import (
     FsmImportActivities,
@@ -87,6 +94,10 @@ def _activities(deps: Deps):
         # fails the start, not a run.
         configs=labeling_configs(),
     )
+    label_import = LabelImportActivities(
+        catalog=LabelImportCatalog(deps.engine, sub=deps.sub),
+        label_studio_factory=lambda: LabelStudioClient.from_settings(label_studio),
+    )
     return [
         checksums.verify_mission_checksums,
         checksums.select_canonical_mission_numbers,
@@ -97,6 +108,8 @@ def _activities(deps: Deps):
         regroup.regroup_mission,
         fsm_import.plan_fsm_import,
         fsm_import.import_fsm_captures,
+        label_import.plan_label_import,
+        label_import.import_label_studio_labels,
     ]
 
 
@@ -110,6 +123,7 @@ STAGE = Stage(
         BackfillFocalLengthsWorkflow,
         RegroupMissionWorkflow,
         ImportFsmExportWorkflow,
+        ImportLabelStudioExportWorkflow,
     ],
     build_activities=_activities,
     schedules=[
