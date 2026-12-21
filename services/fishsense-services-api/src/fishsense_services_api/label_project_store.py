@@ -19,7 +19,7 @@ v2 changes:
   labels point at, untitled, against the dive holding most of its labels --
   the grandfathered shared projects included. The title search heals those
   records when it finds the dive's own project;
-* **a retired project is not the dive's any more** (0091; the owner,
+* **a retired project is not the dive's any more** (0092; the owner,
   2026-10-26: mission 508, a pool test, was given a slate project by a
   template from an automatic vote). It is not found here, and recording it
   again is refused: with the record skipped, populate's title search would
@@ -53,7 +53,7 @@ KINDS = ("laser", "head_tail", "slate", "species", "checkerboard_lattice")
 
 
 class ProjectRetired(RuntimeError):
-    """The Label Studio project was retired on purpose (0091), and is not to
+    """The Label Studio project was retired on purpose (0092), and is not to
     be used again."""
 
 
@@ -98,7 +98,7 @@ async def recorded_project(
     Keyed on the dive, not the title, so a renamed dive keeps its project. A
     project of no dive (the lattice study) is keyed on its fixed `title`.
     Newest first: a project recreated after its predecessor was deleted in
-    Label Studio is the one to use. A retired project (0091) is never found.
+    Label Studio is the one to use. A retired project (0092) is never found.
     """
     if mission_id is None:
         match, params = "mission_id IS NULL AND title = :title", {"title": title}
@@ -132,7 +132,7 @@ async def record_project(
 
     A project already recorded (migrate-v1's untitled row) is healed in place:
     its title filled in and its dive set to the one the title names. A
-    retired project (0091) is refused, and its record left as it is.
+    retired project (0092) is refused, and its record left as it is.
     """
     retired = (
         await conn.execute(

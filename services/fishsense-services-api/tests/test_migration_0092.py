@@ -1,6 +1,6 @@
-"""0091: a Label Studio project may be retired (``retired_at`` and
+"""0092: a Label Studio project may be retired (``retired_at`` and
 ``retired_reason``, both or neither; mission 508's pool-test slate project,
-2026-10-26); the downgrade puts 0090's schema back, and refuses while a
+2026-10-26); the downgrade puts 0091's schema back, and refuses while a
 project is retired rather than forget why. Its own database: the session's is
 at head and shared."""
 
@@ -20,7 +20,7 @@ from fishsense_services_api import migrations
 pytestmark = pytest.mark.integration
 
 APP_ROLE = "fishsense_app"
-BEFORE = "0090"
+BEFORE = "0091"
 
 
 async def _run(url: str, sql: str):
@@ -51,14 +51,14 @@ def _project(retired_at: str, reason: str) -> str:
         """
 
 
-async def test_0091_adds_retirement_and_the_downgrade_removes_it():
+async def test_0092_adds_retirement_and_the_downgrade_removes_it():
     with PostgresContainer("postgres:17.10", driver="asyncpg") as pg:
         url = pg.get_connection_url()
         await _run(url, f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD 'x'")
 
         await migrations.upgrade(url, app_role=APP_ROLE, revision=BEFORE)
         before = await _columns(url)
-        await migrations.upgrade(url, app_role=APP_ROLE, revision="0091")
+        await migrations.upgrade(url, app_role=APP_ROLE, revision="0092")
         upgraded = await _columns(url)
         # Both or neither: a retirement says why.
         for retired_at, reason in (("now()", "NULL"), ("NULL", "'pool test'")):

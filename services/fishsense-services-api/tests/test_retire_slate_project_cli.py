@@ -1,4 +1,4 @@
-"""``fishsense-services-api retire-slate-project``: dry run by default (0091;
+"""``fishsense-services-api retire-slate-project``: dry run by default (0092;
 mission 508's pool-test slate project, 2026-10-26).
 
 A run without ``--apply`` prints the plan (each project, its placeholders and

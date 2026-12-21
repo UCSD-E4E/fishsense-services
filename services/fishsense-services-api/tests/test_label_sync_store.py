@@ -121,7 +121,7 @@ async def test_projects_are_the_distinct_live_laser_label_projects(
 
 
 async def test_a_retired_project_is_not_listed(owner_engine, app_engine):
-    """A project retired on purpose (0091) may be deleted in Label Studio, and
+    """A project retired on purpose (0092) may be deleted in Label Studio, and
     a live label in it (a person's kept work) must not make every sync run
     fail. Only that kind's record retires it: the same id of another kind
     does not."""

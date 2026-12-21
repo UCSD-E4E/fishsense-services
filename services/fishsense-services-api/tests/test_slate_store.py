@@ -948,7 +948,7 @@ async def test_projects_are_the_distinct_live_slate_label_projects(
 
 
 async def test_a_retired_slate_project_is_not_synced(owner_engine, app_engine):
-    """A retired project (0091; mission 508's pool test, 2026-10-26) may be
+    """A retired project (0092; mission 508's pool test, 2026-10-26) may be
     deleted in Label Studio, so the sync leaves it alone even while a kept,
     completed label in it is live. Only a slate record retires it."""
     lab = await tenant(owner_engine)

@@ -64,7 +64,7 @@ fishsense-services-api retire-slate-labels --tenant lab --mission 436 \\
 fishsense-services-api retire-slate-project --tenant lab --mission 508 \\
     --reason 'pool test' [--clear-template] [--allow-completed]
                                     # dry run: retire the mission's slate
-                                    # Label Studio projects (0091), supersede
+                                    # Label Studio projects (0092), supersede
                                     # their placeholders, and clear its slate
                                     # template; --apply <fingerprint>
 fishsense-services-api system-admin --user <sub> --grant [--apply]
@@ -385,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     project = commands.add_parser(
         "retire-slate-project",
-        help="retire a mission's slate Label Studio projects (0091), supersede "
+        help="retire a mission's slate Label Studio projects (0092), supersede "
         "their placeholders, and optionally clear its slate template; a dry run "
         "by default",
     )

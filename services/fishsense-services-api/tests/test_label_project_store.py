@@ -232,7 +232,7 @@ async def _retire(owner_engine, tenant, ls_project_id, reason="pool test"):
 
 
 async def test_a_retired_project_is_not_found(owner_engine, app_engine):
-    """A retired project (0091; mission 508's pool test, 2026-10-26) is not
+    """A retired project (0092; mission 508's pool test, 2026-10-26) is not
     the mission's project any more: populate must not send tasks to it."""
     lab = await _tenant(owner_engine)
     mission = await _dive(owner_engine, lab)

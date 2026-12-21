@@ -16,15 +16,15 @@ live label, so a project deleted in Label Studio would fail every sync run.
 The downgrade drops the columns; it fails while a project is retired, rather
 than forget why.
 
-Revision ID: 0091
-Revises: 0090
+Revision ID: 0092
+Revises: 0091
 """
 
 from alembic import op
 from sqlalchemy import text
 
-revision = "0091"
-down_revision = "0090"
+revision = "0092"
+down_revision = "0091"
 
 
 def upgrade() -> None:
@@ -50,7 +50,7 @@ def downgrade() -> None:
     )
     if retired:
         raise RuntimeError(
-            f"{retired} retired Label Studio projects exist: 0090 cannot hold them"
+            f"{retired} retired Label Studio projects exist: 0091 cannot hold them"
         )
     op.execute("""
         ALTER TABLE label_studio_projects

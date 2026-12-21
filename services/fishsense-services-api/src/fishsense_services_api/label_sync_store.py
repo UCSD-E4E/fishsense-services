@@ -108,7 +108,7 @@ async def label_studio_projects(
     conn: AsyncConnection, tenant_id: uuid.UUID, kind: str
 ) -> list[int]:
     """The tenant's Label Studio projects holding live labels of `kind`, but
-    not a retired one (0091): it may be deleted in Label Studio, and a kept
+    not a retired one (0092): it may be deleted in Label Studio, and a kept
     live label in it must not fail every sync run."""
     rows = await conn.execute(
         text(f"""

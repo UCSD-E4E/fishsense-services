@@ -683,7 +683,7 @@ async def slate_label_studio_projects(
     conn: AsyncConnection, tenant_id: uuid.UUID
 ) -> list[int]:
     """The tenant's Label Studio projects holding live slate labels, but not a
-    retired one (0091; mission 508's pool-test project, 2026-10-26): it may be
+    retired one (0092; mission 508's pool-test project, 2026-10-26): it may be
     deleted in Label Studio, and a kept live label in it must not fail every
     sync run."""
     rows = await conn.execute(
