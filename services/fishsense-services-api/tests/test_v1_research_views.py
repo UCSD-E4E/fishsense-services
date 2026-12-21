@@ -33,6 +33,7 @@ from sqlalchemy import Engine, create_engine, text
 
 from research_seed import RESEARCH_PASSWORD, RESEARCH_SEARCH_PATH
 from test_v1_migration import (  # noqa: F401  (fixtures)
+    V2_SEEDED_MODELS,
     _run,
     server,
     v1,
@@ -84,7 +85,10 @@ TABLES_LEFT_OUT = {
 ADDED = {"laserlabel": {"superseded_reason"}}
 #: Rows v2 seeds by migration, which no v1 holds: the research view serves
 #: them (they are boards in use), so they are left out of the v1 comparison.
-V2_SEEDED = {"calibrationtarget": "name <> 'calib.io 18x25 30 mm'"}
+V2_SEEDED = {
+    "calibrationtarget": "name <> 'calib.io 18x25 30 mm'",
+    "fishmodelreference": f"name NOT IN {V2_SEEDED_MODELS}",
+}
 #: v1's JSON columns: still `json`, so `->>`, `::jsonb` and `::text` behave.
 JSON_COLUMNS = {
     ("cameraintrinsics", "camera_matrix"),
