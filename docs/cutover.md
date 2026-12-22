@@ -18,10 +18,14 @@ slot() { ssh krg-admin@krg-nat.ucsd.edu "incus exec fishsense --project fishsens
 #
 # docker compose exactly as the stack unit runs it (never reconstruct it:
 # --project-directory is load-bearing, and the -f store path changes every
-# converge -- fishsense-lite deploy/incus/README.md):
+# converge -- fishsense-lite deploy/incus/README.md). The command is split on
+# its spaces (store paths have none), never eval'ed: an eval re-parsed every
+# argument, so `--reason 'two words (x)'` broke (2026-12-22):
 dc() {
-  eval "$(systemctl show fishsense.service -p ExecStart --value \
-    | grep -oE '/nix/store/[^ ]+/bin/docker compose --project-directory [^ ]+ -f [^ ]+')" "$@"
+  local compose
+  compose="$(systemctl show fishsense.service -p ExecStart --value \
+    | grep -oE '/nix/store/[^ ]+/bin/docker compose --project-directory [^ ]+ -f [^ ]+')"
+  $compose "$@"
 }
 # The Temporal CLI against krg-prod, with the slot's own client cert:
 tctl() {
