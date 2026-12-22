@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.92.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.91.0...v0.92.0) (2026-12-22)
+
+
+### Features
+
+* **api:** retire a laser, species or head/tail Label Studio project ([995bc62](https://github.com/UCSD-E4E/fishsense-services/commit/995bc622fe9d25e45166fc5d4a71f49d95501775))
+
+
+### Bug Fixes
+
+* answer every Scripps Pier frame the import covers, and retire the projects that asked again ([2c686e0](https://github.com/UCSD-E4E/fishsense-services/commit/2c686e0fa1eaf2dd401d35367c897fec2a8c10d2))
+* **api:** the species label model carries 0095's superseded_reason ([7c8195d](https://github.com/UCSD-E4E/fishsense-services/commit/7c8195d024041af574abd11b4409cce1504db432))
+* **ops:** an import labels every frame a folder rule names ([1a6a7b0](https://github.com/UCSD-E4E/fishsense-services/commit/1a6a7b0c6f1372ad99a3464af4ee388cdc2cab04))
+
 ## [0.91.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.90.0...v0.91.0) (2026-12-21)
 
 
