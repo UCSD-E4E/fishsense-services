@@ -1,5 +1,5 @@
-"""Retiring a mission's slate Label Studio project on purpose (0092; the
-owner, 2026-10-26).
+"""Retiring a mission's Label Studio project on purpose (0092; the owner,
+2026-10-26 for slates, 2026-12-21 for the other kinds).
 
 ``assign-slate-templates`` gave mission 508, a pool test that must never have
 a dive slate, a slate template from an automatic vote, and stage 9 (the
@@ -37,6 +37,17 @@ apply re-plans under a lock and writes only the plan the operator reviewed,
 all or nothing: each UPDATE checks its row count (as
 ``slate_label_retirement``).
 
+Any kind but a lattice (``kind``; slate by default). 2026-12-21: after the
+Scripps Pier label import, species populate made hosted projects for frames
+the import answered (315961-315966). For a laser, species or head/tail
+project, a superseded placeholder no longer holds its frame's place, so a
+frame with no live, completed label of the kind (one kept in the retired
+project counts: it stays live) would be drawn into a new project by the next
+populate: the plan names those frames (``requeued``) and is refused unless
+the operator allows it. A slate
+placeholder retired with a reason is settled instead (above). A template is
+a slate's: only a slate retirement clears one.
+
 Runs in a tenant transaction.
 """
 
@@ -50,7 +61,16 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from fishsense_services_api.mission_backfill import PlanChanged, plan_fingerprint
 
+#: Each retirable kind's label table.
+LABEL_TABLES = {
+    "slate": "slate_labels",
+    "laser": "laser_labels",
+    "species": "species_labels",
+    "head_tail": "head_tail_labels",
+}
+
 __all__ = [
+    "LABEL_TABLES",
     "PlannedProject",
     "ProjectRetirementApplied",
     "ProjectRetirementPlan",
@@ -72,10 +92,14 @@ class PlannedProject:
     placeholders: tuple[uuid.UUID, ...]
     #: Completed and live (a person's work): kept live, no longer synced.
     completed: tuple[uuid.UUID, ...]
+    #: Placeholders whose frame has no live, completed label of the kind: the
+    #: next populate draws it into a new project. Never a slate's.
+    requeued: tuple[uuid.UUID, ...] = ()
 
 
 @dataclass(frozen=True)
 class ProjectRetirementPlan:
+    kind: str
     mission_id: uuid.UUID
     mission_number: int
     reason: str
@@ -102,12 +126,23 @@ async def plan_project_retirement(
     *,
     clear_template: bool,
     allow_completed: bool = False,
+    kind: str = "slate",
+    allow_requeue: bool = False,
     _lock: bool = False,
 ) -> ProjectRetirementPlan:
-    """What retiring the mission's slate projects would do. Read-only."""
+    """What retiring the mission's projects of ``kind`` would do. Read-only."""
     reason = (reason or "").strip()
     if not reason:
         raise ProjectRetirementRefused("say why the project is retired")
+    if kind not in LABEL_TABLES:
+        raise ProjectRetirementRefused(
+            f"{kind!r} is not a retirable kind: one of {sorted(LABEL_TABLES)}"
+        )
+    if clear_template and kind != "slate":
+        raise ProjectRetirementRefused(
+            "a template is a slate's: retire a slate project"
+        )
+    table = LABEL_TABLES[kind]
 
     def lock(alias: str) -> str:
         return f" FOR UPDATE OF {alias}" if _lock else ""
@@ -133,34 +168,44 @@ async def plan_project_retirement(
         await conn.execute(
             text(f"""
                 SELECT p.ls_project_id, p.title FROM label_studio_projects p
-                WHERE p.tenant_id = :t AND p.mission_id = :m AND p.kind = 'slate'
+                WHERE p.tenant_id = :t AND p.mission_id = :m AND p.kind = :kind
                   AND p.retired_at IS NULL
                 ORDER BY p.ls_project_id{lock("p")}
                 """),
-            {"t": tenant_id, "m": found.id},
+            {"t": tenant_id, "m": found.id, "kind": kind},
         )
     ).all()
     if not records:
         raise ProjectRetirementRefused(
-            f"mission {mission_number} has no slate project to retire"
+            f"mission {mission_number} has no {kind} project to retire"
         )
     labels = (
         await conn.execute(
             text(f"""
-                SELECT s.id, s.ls_project_id, s.completed, c.mission_id
-                FROM slate_labels s
+                SELECT s.id, s.ls_project_id, s.completed, c.mission_id,
+                       :kind <> 'slate' AND NOT EXISTS (
+                           SELECT 1 FROM {table} o
+                           WHERE o.tenant_id = s.tenant_id
+                             AND o.capture_id = s.capture_id
+                             AND o.completed AND NOT o.superseded
+                       ) AS requeued
+                FROM {table} s
                 JOIN captures c ON c.tenant_id = s.tenant_id AND c.id = s.capture_id
                 WHERE s.tenant_id = :t AND NOT s.superseded
                   AND s.ls_project_id = ANY(CAST(:projects AS integer[]))
                 ORDER BY s.ls_project_id, s.id{lock("s")}
                 """),
-            {"t": tenant_id, "projects": [r.ls_project_id for r in records]},
+            {
+                "t": tenant_id,
+                "kind": kind,
+                "projects": [r.ls_project_id for r in records],
+            },
         )
     ).all()
     strangers = sorted({r.ls_project_id for r in labels if r.mission_id != found.id})
     if strangers:
         raise ProjectRetirementRefused(
-            f"slate project(s) {', '.join(map(str, strangers))} hold another "
+            f"{kind} project(s) {', '.join(map(str, strangers))} hold another "
             f"mission's live labels: retiring them would stop its sync too"
         )
     projects = tuple(
@@ -177,17 +222,32 @@ async def plan_project_retirement(
                 for label in labels
                 if label.ls_project_id == r.ls_project_id and label.completed
             ),
+            requeued=tuple(
+                label.id
+                for label in labels
+                if label.ls_project_id == r.ls_project_id
+                and not label.completed
+                and label.requeued
+            ),
         )
         for r in records
     )
     completed = sum(len(p.completed) for p in projects)
     if completed and not allow_completed:
         raise ProjectRetirementRefused(
-            f"{completed} completed slate label(s) are live in these projects: a "
+            f"{completed} completed {kind} label(s) are live in these projects: a "
             "person's work, never retired silently. Allow completed labels to "
             "keep them live (not superseded, no longer synced)"
         )
+    requeued = sum(len(p.requeued) for p in projects)
+    if requeued and not allow_requeue:
+        raise ProjectRetirementRefused(
+            f"{requeued} frame(s) have no other live, completed {kind} label: the "
+            "next populate would queue them again in a new project. Answer them "
+            "first, or allow the requeue"
+        )
     body = {
+        "kind": kind,
         "mission": mission_number,
         "reason": reason,
         "projects": [asdict(p) for p in projects],
@@ -197,6 +257,7 @@ async def plan_project_retirement(
         "clear_template": clear_template,
     }
     return ProjectRetirementPlan(
+        kind=kind,
         mission_id=found.id,
         mission_number=mission_number,
         reason=reason,
@@ -216,13 +277,16 @@ async def apply_project_retirement(
     *,
     clear_template: bool,
     allow_completed: bool = False,
+    kind: str = "slate",
+    allow_requeue: bool = False,
     expect: str,
 ) -> ProjectRetirementApplied:
     """Write the reviewed plan, all or nothing, inside the caller's transaction:
     any surprise raises, and the caller's transaction rolls back."""
     plan = await plan_project_retirement(
         conn, tenant_id, mission_number, reason,
-        clear_template=clear_template, allow_completed=allow_completed, _lock=True,
+        clear_template=clear_template, allow_completed=allow_completed,
+        kind=kind, allow_requeue=allow_requeue, _lock=True,
     )  # fmt: skip
     if plan.fingerprint != expect:
         raise PlanChanged(
@@ -235,12 +299,12 @@ async def apply_project_retirement(
             text("""
                 UPDATE label_studio_projects
                 SET retired_at = now(), retired_reason = :why
-                WHERE tenant_id = :t AND mission_id = :m AND kind = 'slate'
+                WHERE tenant_id = :t AND mission_id = :m AND kind = :kind
                   AND ls_project_id = ANY(CAST(:ids AS integer[]))
                   AND retired_at IS NULL
                 """),
             {"t": tenant_id, "m": plan.mission_id, "ids": project_ids,
-             "why": plan.reason},
+             "why": plan.reason, "kind": plan.kind},
         )
     ).rowcount  # fmt: skip
     if retired != len(project_ids):
@@ -250,8 +314,9 @@ async def apply_project_retirement(
     placeholders = [i for p in plan.projects for i in p.placeholders]
     superseded = (
         await conn.execute(
-            text("""
-                UPDATE slate_labels SET superseded = true, superseded_reason = :why
+            text(f"""
+                UPDATE {LABEL_TABLES[plan.kind]}
+                SET superseded = true, superseded_reason = :why
                 WHERE tenant_id = :t AND id = ANY(CAST(:ids AS uuid[]))
                   AND NOT superseded AND NOT completed
                 """),

@@ -72,6 +72,11 @@ fishsense-services-api retire-slate-project --tenant lab --mission 508 \\
                                     # Label Studio projects (0092), supersede
                                     # their placeholders, and clear its slate
                                     # template; --apply <fingerprint>
+fishsense-services-api retire-label-project --kind species --tenant lab \\
+    --mission 554 --reason 'answered by the import' [--allow-requeue]
+                                    # dry run: the same for a laser, species
+                                    # or head/tail project; refused while a
+                                    # frame would be queued again
 fishsense-services-api system-admin --user <sub> --grant [--apply]
                                     # dry run: may open any tenant, read-only
                                     # until they unlock it (0056)
@@ -420,6 +425,36 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FINGERPRINT",
         help="write the plan whose dry run printed this fingerprint",
     )
+    labeled = commands.add_parser(
+        "retire-label-project",
+        help="retire a mission's laser, species or head/tail Label Studio "
+        "projects (0092) and supersede their placeholders; a dry run by default",
+    )
+    labeled.add_argument(
+        "--kind", required=True, choices=["laser", "species", "head_tail"],
+        help="the projects' kind",
+    )  # fmt: skip
+    labeled.add_argument("--tenant", required=True, help="the tenant's slug, or its id")
+    labeled.add_argument("--mission", required=True, type=int, help="its number")
+    labeled.add_argument(
+        "--reason", required=True,
+        help="why; recorded on the projects and placeholders",
+    )  # fmt: skip
+    labeled.add_argument(
+        "--allow-completed", action="store_true",
+        help="go ahead although completed labels are live in the projects; they "
+        "stay live (not superseded) but are no longer synced",
+    )  # fmt: skip
+    labeled.add_argument(
+        "--allow-requeue", action="store_true",
+        help="go ahead although some frames have no other completed label of "
+        "the kind: the next populate queues them in a new project",
+    )  # fmt: skip
+    labeled.add_argument(
+        "--apply",
+        metavar="FINGERPRINT",
+        help="write the plan whose dry run printed this fingerprint",
+    )
     move = commands.add_parser(
         "move-missions",
         help="move missions, and everything that hangs off them, to another "
@@ -558,7 +593,7 @@ async def main(argv: Sequence[str]) -> int:
         return await _move_missions(args)
     if args.command == "retire-slate-labels":
         return await _retire_slate_labels(args)
-    if args.command == "retire-slate-project":
+    if args.command in ("retire-slate-project", "retire-label-project"):
         return await _retire_slate_project(args)
     if args.command == "infer-deployments":
         return await _infer_deployments(args)
@@ -1058,23 +1093,28 @@ async def _retire_slate_labels(args: argparse.Namespace) -> int:
 def format_project_retirement_plan(plan: ProjectRetirementPlan) -> str:
     """The dry run's report: the projects it retires, the placeholders it
     supersedes, the completed labels it keeps, and the template."""
-    lines = [f"mission {plan.mission_number}: retire {len(plan.projects)} slate "
-             f"project(s) ({plan.reason}); no row is deleted, no point moved"]  # fmt: skip
+    lines = [f"mission {plan.mission_number}: retire {len(plan.projects)} "
+             f"{plan.kind} project(s) ({plan.reason}); no row is deleted, no "
+             "point moved"]  # fmt: skip
     for project in plan.projects:
+        requeued = "" if plan.kind == "slate" else f", {len(project.requeued)} requeued"
         lines.append(
             f"  project {project.ls_project_id}  {project.title!r}: "
             f"{len(project.placeholders)} placeholder(s) superseded, "
-            f"{len(project.completed)} completed kept"
+            f"{len(project.completed)} completed kept{requeued}"
         )
         for label in project.completed:
-            lines.append(f"    kept live, no longer synced: slate label {label}")
-    if plan.template_id is None:
-        lines.append("no slate template")
-    else:
-        what = "cleared" if plan.clear_template else "kept"
-        lines.append(
-            f"slate template {plan.template_name!r} ({plan.template_id}): {what}"
-        )
+            lines.append(f"    kept live, no longer synced: {plan.kind} label {label}")
+        for label in project.requeued:
+            lines.append(f"    queued again by the next populate: {label}")
+    if plan.kind == "slate":
+        if plan.template_id is None:
+            lines.append("no slate template")
+        else:
+            what = "cleared" if plan.clear_template else "kept"
+            lines.append(
+                f"slate template {plan.template_name!r} ({plan.template_id}): {what}"
+            )
     return "\n".join(lines)
 
 
@@ -1085,9 +1125,12 @@ async def _retire_slate_project(args: argparse.Namespace) -> int:
     if settings is None:
         return 2
     engine = create_async_engine(settings.migration_database_url.get_secret_value())
+    kind = getattr(args, "kind", "slate")
     options = {
-        "clear_template": args.clear_template,
+        "kind": kind,
+        "clear_template": getattr(args, "clear_template", False),
         "allow_completed": args.allow_completed,
+        "allow_requeue": getattr(args, "allow_requeue", False),
     }
     try:
         tenant_id = await _tenant_id(engine, args.tenant)
@@ -1102,7 +1145,7 @@ async def _retire_slate_project(args: argparse.Namespace) -> int:
                         expect=args.apply, **options,
                     )  # fmt: skip
                 print(
-                    f"applied {args.apply}: retired {applied.projects} slate "
+                    f"applied {args.apply}: retired {applied.projects} {kind} "
                     f"project(s), superseded {applied.placeholders} placeholder(s)"
                     + ("; cleared the slate template" if applied.template_cleared
                        else "")
@@ -1117,12 +1160,16 @@ async def _retire_slate_project(args: argparse.Namespace) -> int:
             return 1
         print("DRY RUN: nothing written")
         print(format_project_retirement_plan(plan))
-        words = ["retire-slate-project", "--tenant", args.tenant,
-                 "--mission", str(args.mission), "--reason", plan.reason]  # fmt: skip
-        if args.clear_template:
+        words = (["retire-slate-project"] if kind == "slate"
+                 else ["retire-label-project", "--kind", kind])  # fmt: skip
+        words += ["--tenant", args.tenant, "--mission", str(args.mission),
+                  "--reason", plan.reason]  # fmt: skip
+        if options["clear_template"]:
             words.append("--clear-template")
         if args.allow_completed:
             words.append("--allow-completed")
+        if options["allow_requeue"]:
+            words.append("--allow-requeue")
         words += ["--apply", plan.fingerprint]
         print(f"\nto write exactly this plan: {shlex.join(words)}")
         return 0
