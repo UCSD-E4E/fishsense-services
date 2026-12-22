@@ -247,5 +247,63 @@
   "project": 34,
   "updated_by": 2,
   "comment_authors": []
+ },
+ "head_tail_lure_not_a_fish": {
+  "id": 139340,
+  "annotations": [
+   {
+    "id": 58674,
+    "completed_by": 2,
+    "result": [
+     {
+      "id": "ayZW8YvS7d",
+      "type": "choices",
+      "value": {
+       "choices": [
+        "Is not a fish"
+       ]
+      },
+      "origin": "manual",
+      "to_name": "img-1",
+      "from_name": "choice"
+     }
+    ],
+    "was_cancelled": false,
+    "ground_truth": false,
+    "created_at": "2025-02-14T09:35:20.388335Z",
+    "updated_at": "2025-02-14T09:35:20.388344Z",
+    "draft_created_at": null,
+    "lead_time": 5.601,
+    "prediction": {},
+    "result_count": 1,
+    "unique_id": "22601e2a-ccc7-4247-ba83-795e49733ca7",
+    "import_id": null,
+    "last_action": null,
+    "task": 139340,
+    "project": 36,
+    "updated_by": 2,
+    "parent_prediction": null,
+    "parent_annotation": null,
+    "last_created_by": null
+   }
+  ],
+  "drafts": [],
+  "predictions": [],
+  "data": {
+   "img": "https://e4e-nas.ucsd.edu:6021/label_studio/2025-01-29_fs_data/processed_lasers/Lure 9 Depth 3/P1290786.JPG"
+  },
+  "meta": {},
+  "created_at": "2025-02-14T09:00:36.408961Z",
+  "updated_at": "2025-02-14T09:35:20.423739Z",
+  "inner_id": 199,
+  "total_annotations": 1,
+  "cancelled_annotations": 0,
+  "total_predictions": 0,
+  "comment_count": 0,
+  "unresolved_comment_count": 0,
+  "last_comment_updated_at": null,
+  "project": 36,
+  "updated_by": 2,
+  "comment_authors": []
  }
 }

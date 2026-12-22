@@ -11,11 +11,20 @@ An image is a capture by its frame folder and file name: the export's URL,
 past ``image_url_prefix``, is ``<folder>/<stem>.JPG``, and the capture is
 stored at ``<dataset_path>/<folder>/<stem>.ORF``.
 
-A frame folder may name the model it holds (``folder_models``), a rule an
-owner stated (``rule``, required): each head/tail with points in that folder
-gets a species label ``Fish Model, <model>``, top three when ``top_three``.
-It rides on the head/tail task it was stated for, and its payload names the
-rule, so it is never mistaken for a labeler's choice.
+A frame folder may name what it holds, a rule an owner stated (``rule``,
+required), so each head/tail answered there gets a species label:
+
+* ``folder_models``: ``Fish Model, <model>``. Top three when ``top_three``
+  and the head and tail are marked; an "Is not a fish" frame is its lure, not
+  top three, so nothing measures it (the owner, 2026-12-21);
+* ``folder_targets``: ``Calibration Targets, <target>``, the species step's
+  own choice for a board, never top three (the owner, 2026-12-21: mission
+  544's Laser Calibration frames are the calib.io board).
+
+Until 2026-12-21 only a head/tail with points got one, and the species step
+then queued the rest in hosted Label Studio (six projects on 544-557). A
+label rides on the head/tail task it was stated for, and its payload names
+the rule, so it is never mistaken for a labeler's choice.
 """
 
 from __future__ import annotations
@@ -44,6 +53,7 @@ from fishsense_services_orchestrator.labels.sync import laser_sync_from_task
 __all__ = ["LabelPlan", "frame_of", "plan_labels", "task_from_export"]
 
 FISH_MODEL_BRANCH = "Fish Model"
+CALIBRATION_TARGETS_BRANCH = "Calibration Targets"
 
 
 def task_from_export(raw: Mapping[str, Any]) -> LabelStudioTask:
@@ -129,11 +139,16 @@ def plan_labels(
     top_three: bool,
     rule: str | None,
     source: str,
+    folder_targets: Mapping[str, str] | None = None,
 ) -> LabelPlan:
-    if (folder_models or top_three) and not rule:
+    folder_targets = folder_targets or {}
+    if (folder_models or folder_targets or top_three) and not rule:
         raise ValueError(
             "labeling by folder (or top three) is a stated rule: say whose and when"
         )
+    both = sorted(set(folder_models) & set(folder_targets))
+    if both:
+        raise ValueError(f"{both} names both a model and a calibration target")
     plan = LabelPlan()
     counts: dict[str, Counter] = defaultdict(Counter)
     without = Counter({"laser": 0, "head_tail": 0})
@@ -179,17 +194,24 @@ def plan_labels(
         counts[folder]["head_tail"] += 1
         has_points = sync.head_x is not None
         without["head_tail"] += not has_points
-        model = folder_models.get(folder)
-        if model and has_points:
-            plan.species.append(ImportedSpecies(
-                capture_id=capture, ls_project_id=project, ls_task_id=task,
-                content_of_image=f"{FISH_MODEL_BRANCH}, {model}",
-                top_three_photos_of_group=top_three,
-                ls_payload={"rule": rule, "folder": folder, "model": model,
-                            "top_three": top_three, "source": source,
-                            "head_tail_task": task},
-            ))  # fmt: skip
-            counts[folder]["species"] += 1
+        model, target = folder_models.get(folder), folder_targets.get(folder)
+        if model:
+            best = top_three and has_points
+            content = f"{FISH_MODEL_BRANCH}, {model}"
+            named = {"model": model, "top_three": best}
+        elif target:
+            best = False
+            content = f"{CALIBRATION_TARGETS_BRANCH}, {target}"
+            named = {"target": target, "top_three": best}
+        else:
+            continue
+        plan.species.append(ImportedSpecies(
+            capture_id=capture, ls_project_id=project, ls_task_id=task,
+            content_of_image=content, top_three_photos_of_group=best,
+            ls_payload={"rule": rule, "folder": folder, **named,
+                        "source": source, "head_tail_task": task},
+        ))  # fmt: skip
+        counts[folder]["species"] += 1
 
     plan.by_folder = {f: dict(c) for f, c in counts.items()}
     plan.without_points = dict(without)
