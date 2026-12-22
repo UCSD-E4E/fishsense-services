@@ -864,6 +864,18 @@ class SpeciesLabel(_LabelCore, Base):
     fish_angle_category: Mapped[str | None] = mapped_column(Text)
     fish_curved_category: Mapped[str | None] = mapped_column(Text)
     fish_angle_degrees: Mapped[float | None] = mapped_column(Double)
+    #: Why it was retired on purpose (0095), e.g. a retired project's
+    #: placeholder; only on a superseded label.
+    superseded_reason: Mapped[str | None] = mapped_column(Text)
+
+    @classmethod
+    def _extra_table_args(cls) -> tuple:
+        return (
+            CheckConstraint(
+                "superseded_reason IS NULL OR superseded",
+                name="species_labels_superseded_reason_check",
+            ),
+        )
 
 
 class LabelStudioSyncCursor(Base):
