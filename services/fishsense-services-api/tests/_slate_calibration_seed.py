@@ -99,13 +99,20 @@ async def calibration_target(
     cols: int = 14,
     pitch_x_m: float = 0.042,
     pitch_y_m: float = 0.042,
+    margins: tuple[float, float, float, float] | None = (0.045, 0.121, 0.032, 0.117),
     valid_from: datetime = T0,
 ) -> uuid.UUID:
+    left, top, right, bottom = margins or (None,) * 4
     return await _one(
         engine,
         "INSERT INTO calibration_targets (name, interior_rows, interior_cols, "
-        "pitch_x_m, pitch_y_m, valid_from) VALUES (:n, :r, :c, :px, :py, :v) "
-        "RETURNING id",
+        "pitch_x_m, pitch_y_m, margin_left_m, margin_top_m, margin_right_m, "
+        "margin_bottom_m, valid_from) "
+        "VALUES (:n, :r, :c, :px, :py, :ml, :mt, :mr, :mb, :v) RETURNING id",
+        ml=left,
+        mt=top,
+        mr=right,
+        mb=bottom,
         n=name or f"E4E Checkerboard {uuid.uuid4()}",
         r=rows,
         c=cols,

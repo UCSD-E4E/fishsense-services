@@ -22,8 +22,8 @@ positions are the entire input to the pose.
 **Fit** is `calibration.fit`, the steps stage 13 takes once its observations
 are in hand. Nothing in it knows the target was a board.
 
-**Render** mirrors detect's admission filter exactly -- `detect_checkerboard`,
-then `board_hull` + `point_in_laser_region` -- because the study asks what the
+**Render** mirrors detect's admission filter exactly -- `detect_board`, then
+`dot_on_board` -- because the study asks what the
 *fit* consumed, so its population has to be the fit's; then draws the lattice
 and uploads it for a person to judge.
 
@@ -51,7 +51,14 @@ v2 changes:
   with up to two corners a laser dot dragged repaired onto the grid (4.3.1),
   pitches within 0.1 % count as equal, and a non-uint8 frame raises
   `TypeError`. 4.3.0 alone dropped 29 good production boards (#353's survey);
-  4.3.1 was adopted instead.
+  4.3.1 was adopted instead;
+* since 2026-12-22 the detector is fishsense-core 4.4.0's board fit
+  (`checkerboard.board`), for every board, in place of OpenCV's corners. On
+  mission 544 (calib.io, FSL-07) OpenCV found 10 of 23 boards, three in
+  fragments, and the board fit 15. It returns the corners it could measure
+  rather than a full grid, so a dot is admitted by the corners of its own
+  square and not by the grid's outline, which also covers whatever hangs in
+  front of the board.
 """
 
 from __future__ import annotations
@@ -65,11 +72,6 @@ from uuid import UUID
 
 import numpy as np
 from fishsense_core.camera_intrinsics import CameraIntrinsics
-from fishsense_core.checkerboard import (
-    board_hull,
-    detect_checkerboard,
-    median_corner_spacing,
-)
 from fishsense_core.image.raw_image import RawImage
 from fishsense_core.image.rectified_image import RectifiedImage
 from fishsense_core.plane import (
@@ -79,7 +81,6 @@ from fishsense_core.plane import (
 from pydantic import BaseModel, ConfigDict
 from temporalio import activity
 
-from fishsense_services_contracts.laser_region import point_in_laser_region
 from fishsense_services_contracts.object_store import ObjectRef, ObjectStoreConnection
 from fishsense_services_contracts.slate_calibration import (
     CheckerboardLatticeRender,
@@ -89,6 +90,11 @@ from fishsense_services_contracts.slate_calibration import (
     Point,
 )
 from fishsense_services_processor.calibration.fit import fit_laser
+from fishsense_services_processor.checkerboard.board import (
+    detect_board,
+    dot_on_board,
+    median_spacing,
+)
 from fishsense_services_processor.checkerboard.lattice_overlay import (
     draw_lattice_overlay,
 )
@@ -117,8 +123,7 @@ class DetectCheckerboardLaserPointInput(BaseModel):
     laser_y: float
     camera_matrix: List[List[float]]
     distortion_coefficients: List[float]
-    #: The declared board: its INTERIOR corners are an upper bound on what may
-    #: be detected, not the grid asked for. See `fishsense_core.checkerboard`.
+    #: The declared board, its sheet's margins included.
     target: CheckerboardTarget
 
 
@@ -162,16 +167,6 @@ def _rectified(raw, camera_matrix, distortion_coefficients) -> np.ndarray:
     return RectifiedImage(RawImage(raw), intrinsics).data
 
 
-def _detect(image: np.ndarray, target: CheckerboardTarget):
-    return detect_checkerboard(
-        image,
-        max_rows=target.rows,
-        max_cols=target.cols,
-        pitch_x_m=target.pitch_x_m,
-        pitch_y_m=target.pitch_y_m,
-    )
-
-
 async def _with_raw(ref: ObjectRef, work):
     """Download the staged raw frame to a scratch file and run `work(path)`
     off the event loop; the file is gone when this returns."""
@@ -205,7 +200,7 @@ def _observe(
             skip_reason=reason,
         )
 
-    detected = _detect(image, payload.target)
+    detected = detect_board(image, payload.target)
     if detected is None:
         return unusable("no_usable_board")
 
@@ -217,12 +212,9 @@ def _observe(
     # way. This is the checkerboard's equivalent of the `Slate, Laser on
     # slate` marker, decided from the frame rather than by a labeler.
     #
-    # The hull is the detected grid's outline, so occlusion helps: an object
-    # in front of the board removes the corners under it, the detector falls
-    # back to a rectangle beside it, and a dot on the object lands outside.
-    if not point_in_laser_region(
-        float(payload.laser_x), float(payload.laser_y), board_hull(detected)
-    ):
+    # It asks for the four corners around the dot, not the board's outline: a
+    # dot on a fish hung in front of the board is inside the outline.
+    if not dot_on_board(detected, payload.laser_x, payload.laser_y):
         return unusable("dot_off_board")
 
     matrix = np.array(payload.camera_matrix, dtype=float)
@@ -247,6 +239,7 @@ def _observe(
         laser_y=payload.laser_y,
         detected_rows=detected.rows,
         detected_cols=detected.cols,
+        detected_corners=len(detected.image_points),
     )
 
 
@@ -264,10 +257,11 @@ async def detect_checkerboard_laser_point(
         )
     else:
         activity.logger.info(
-            "checkerboard observation capture=%s grid=%dx%d depth=%.3fm",
+            "checkerboard observation capture=%s grid=%dx%d corners=%d " "depth=%.3fm",
             payload.capture_id,
             observation.detected_rows,
             observation.detected_cols,
+            observation.detected_corners,
             observation.point[2],
         )
     return observation
@@ -368,21 +362,18 @@ def _render(
     """
     image = _rectified(raw, payload.camera_matrix, payload.distortion_coefficients)
 
-    detected = _detect(image, payload.target)
+    detected = detect_board(image, payload.target)
     if detected is None:
         return _unusable_render(payload, "no_usable_board")
 
-    if not point_in_laser_region(
-        float(payload.laser_x), float(payload.laser_y), board_hull(detected)
-    ):
+    if not dot_on_board(detected, payload.laser_x, payload.laser_y):
         return _unusable_render(payload, "dot_off_board")
 
-    spacing = median_corner_spacing(detected.image_points, detected.rows, detected.cols)
+    spacing = median_spacing(detected)
     height, width = image.shape[:2]
     overlaid = draw_lattice_overlay(
         image,
-        rows=detected.rows,
-        cols=detected.cols,
+        rows_cols=detected.rows_cols,
         image_points=detected.image_points,
         caption=f"{detected.rows}x{detected.cols}  spacing {spacing:.1f}px",
     )

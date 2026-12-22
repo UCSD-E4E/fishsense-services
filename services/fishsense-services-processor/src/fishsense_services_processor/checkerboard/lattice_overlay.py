@@ -2,7 +2,7 @@
 
 Ported from fishsense-lite@77e8f8e5 services/fishsense-data-processing-workflow-worker/src/fishsense_data_processing_workflow_worker/lattice_overlay.py.
 
-`fishsense_core.checkerboard` decides *that* a grid is present; this module shows a
+`checkerboard.board` decides *that* a grid is present; this module shows a
 person **which** grid, so they can confirm the one thing the geometry cannot:
 are the detected corners one board square apart, or two?
 
@@ -38,6 +38,11 @@ squares that services' detector found (all >= 0.987). Under 4.3.1 the
 detector found a board in 640 of those frames against services' 615, keeping
 every grid both had found (#353). The overlay stays the independent check, by
 a person.
+
+Since 2026-12-22 the detector is fishsense-core 4.4.0's board fit, which
+renders the declared board rather than assembling corners, so it has no
+coarser lattice to fall into. The corners it could not measure are missing,
+and the overlay draws only what was: a gap is a hidden corner, not a fault.
 
 **The connecting lines are the instrument, not decoration.** Corner dots alone
 turn "every corner, or every other one?" into a counting exercise at high zoom.
@@ -84,61 +89,52 @@ def _as_int_point(point) -> tuple[int, int]:
 def draw_lattice_overlay(
     image: np.ndarray,
     *,
-    rows: int,
-    cols: int,
+    rows_cols,
     image_points,
     caption: str | None = None,
 ) -> np.ndarray:
-    """Return `image` with the `rows` x `cols` lattice drawn on it.
+    """Return `image` with the measured lattice drawn on it.
 
-    `image_points` is the detector's corner list in **row-major** order, the
-    same order `DetectedCheckerboard.image_points` carries, so it reshapes
-    directly to `(rows, cols, 2)`.
+    `rows_cols` and `image_points` are index-aligned, as `DetectedBoard`
+    carries them: each corner's place on the board, and in the frame.
 
     Does not mutate `image`; the caller still holds the clean frame.
     """
-    grid = np.asarray(image_points, dtype=np.float64).reshape(rows, cols, 2)
+    corners = {
+        (int(row), int(col)): _as_int_point(point)
+        for (row, col), point in zip(rows_cols, image_points, strict=True)
+    }
     canvas = image.copy()
 
     # Edges first, corners second, so a corner mark is never half-buried under
     # a line meeting it — the mark is what the labeler counts.
     #
-    # Iterated as a real 2-D grid rather than over the flat list. Walking the
-    # row-major list and joining consecutive entries would also connect the
-    # last corner of one row to the first of the next, drawing a long diagonal
-    # across the board. A labeler would read that as a lattice fault, so the
+    # Joined by place on the board, only to a neighbor that was measured.
+    # Walking the list and joining consecutive entries would also connect the
+    # last corner of one row to the first of the next, and either side of a
+    # hidden corner. A labeler would read either as a lattice fault, so the
     # overlay would manufacture the very finding it exists to test for.
-    for row in range(rows):
-        for col in range(cols):
-            if col + 1 < cols:
+    for (row, col), point in corners.items():
+        for neighbor in ((row, col + 1), (row + 1, col)):
+            if neighbor in corners:
                 cv2.line(
                     canvas,
-                    _as_int_point(grid[row, col]),
-                    _as_int_point(grid[row, col + 1]),
-                    _EDGE_COLOR,
-                    _EDGE_THICKNESS,
-                    lineType=cv2.LINE_AA,
-                )
-            if row + 1 < rows:
-                cv2.line(
-                    canvas,
-                    _as_int_point(grid[row, col]),
-                    _as_int_point(grid[row + 1, col]),
+                    point,
+                    corners[neighbor],
                     _EDGE_COLOR,
                     _EDGE_THICKNESS,
                     lineType=cv2.LINE_AA,
                 )
 
-    for row in range(rows):
-        for col in range(cols):
-            cv2.circle(
-                canvas,
-                _as_int_point(grid[row, col]),
-                _CORNER_RADIUS,
-                _CORNER_COLOR,
-                thickness=-1,
-                lineType=cv2.LINE_AA,
-            )
+    for point in corners.values():
+        cv2.circle(
+            canvas,
+            point,
+            _CORNER_RADIUS,
+            _CORNER_COLOR,
+            thickness=-1,
+            lineType=cv2.LINE_AA,
+        )
 
     if caption:
         # Burned in rather than carried only on the LS task: the verdict is

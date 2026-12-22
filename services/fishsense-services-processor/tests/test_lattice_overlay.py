@@ -43,7 +43,7 @@ def _make_image(height: int = 1200, width: int = 1600) -> np.ndarray:
 
 
 def _grid_points(rows: int, cols: int, *, spacing: float, origin=(200.0, 150.0)):
-    """Row-major corners, the same order `detect_checkerboard` returns."""
+    """Row-major corners, aligned with `_rows_cols`."""
     x0, y0 = origin
     return np.array(
         [
@@ -55,11 +55,30 @@ def _grid_points(rows: int, cols: int, *, spacing: float, origin=(200.0, 150.0))
     )
 
 
+def _rows_cols(rows: int, cols: int) -> np.ndarray:
+    return np.array([(r, c) for r in range(rows) for c in range(cols)])
+
+
+def test_a_hidden_corner_leaves_a_gap_and_no_line_across_it():
+    """The board fit returns the corners it measured. Joining the ones either
+    side of a missing one would draw a cell two squares wide: the very fault
+    a labeler is asked to look for."""
+    points, places = _grid_points(3, 3, spacing=100), _rows_cols(3, 3)
+    keep = ~((places == (1, 1)).all(axis=1))
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=places[keep], image_points=points[keep]
+    )
+    # Along the middle row, either side of the hidden corner at (300, 250).
+    assert np.all(out[250, 250] == 128)
+    assert np.all(out[250, 350] == 128)
+    assert not np.all(out[150, 250] == 128), "the top row is still drawn"
+
+
 def test_returns_a_new_array_and_does_not_mutate_input():
     img = _make_image()
     before = img.copy()
     out = draw_lattice_overlay(
-        img, rows=4, cols=5, image_points=_grid_points(4, 5, spacing=60)
+        img, rows_cols=_rows_cols(4, 5), image_points=_grid_points(4, 5, spacing=60)
     )
     assert out is not img
     assert np.array_equal(img, before)
@@ -68,7 +87,7 @@ def test_returns_a_new_array_and_does_not_mutate_input():
 def test_keeps_input_shape_and_dtype():
     img = _make_image(900, 1300)
     out = draw_lattice_overlay(
-        img, rows=3, cols=4, image_points=_grid_points(3, 4, spacing=50)
+        img, rows_cols=_rows_cols(3, 4), image_points=_grid_points(3, 4, spacing=50)
     )
     assert out.shape == img.shape
     assert out.dtype == img.dtype
@@ -77,7 +96,9 @@ def test_keeps_input_shape_and_dtype():
 def test_marks_every_detected_corner():
     """One mark per corner — a labeler counting marks is counting corners."""
     points = _grid_points(4, 5, spacing=60)
-    out = draw_lattice_overlay(_make_image(), rows=4, cols=5, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(4, 5), image_points=points
+    )
     for x, y in points:
         patch = out[int(y) - 2 : int(y) + 3, int(x) - 2 : int(x) + 3]
         assert not np.all(patch == 128), f"no mark drawn at ({x}, {y})"
@@ -90,7 +111,9 @@ def test_draws_lines_between_row_adjacent_corners():
     drawn cell either matches a board square or spans two of them.
     """
     points = _grid_points(3, 4, spacing=80)
-    out = draw_lattice_overlay(_make_image(), rows=3, cols=4, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(3, 4), image_points=points
+    )
     # Midpoint between corner (0,0) and (0,1): 40 px along x from the origin.
     mid = out[150, 240]
     assert not np.all(mid == 128)
@@ -98,7 +121,9 @@ def test_draws_lines_between_row_adjacent_corners():
 
 def test_draws_lines_between_column_adjacent_corners():
     points = _grid_points(3, 4, spacing=80)
-    out = draw_lattice_overlay(_make_image(), rows=3, cols=4, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(3, 4), image_points=points
+    )
     # Midpoint between corner (0,0) and (1,0): 40 px along y from the origin.
     mid = out[190, 200]
     assert not np.all(mid == 128)
@@ -112,7 +137,9 @@ def test_does_not_connect_the_wrap_around_between_rows():
     very finding it exists to test for.
     """
     points = _grid_points(2, 3, spacing=100, origin=(200.0, 200.0))
-    out = draw_lattice_overlay(_make_image(), rows=2, cols=3, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(2, 3), image_points=points
+    )
     # The wrap-around would run (400, 200) -> (200, 300). Sample a quarter of
     # the way along it, at (350, 225).
     #
@@ -132,10 +159,14 @@ def test_a_coarse_lattice_is_visibly_different_from_a_fine_one():
     drew the same picture either way.
     """
     fine = draw_lattice_overlay(
-        _make_image(), rows=5, cols=5, image_points=_grid_points(5, 5, spacing=50)
+        _make_image(),
+        rows_cols=_rows_cols(5, 5),
+        image_points=_grid_points(5, 5, spacing=50),
     )
     coarse = draw_lattice_overlay(
-        _make_image(), rows=3, cols=3, image_points=_grid_points(3, 3, spacing=100)
+        _make_image(),
+        rows_cols=_rows_cols(3, 3),
+        image_points=_grid_points(3, 3, spacing=100),
     )
     fine_ink = int(np.count_nonzero(np.any(fine != 128, axis=2)))
     coarse_ink = int(np.count_nonzero(np.any(coarse != 128, axis=2)))
@@ -150,11 +181,12 @@ def test_caption_is_drawn_when_supplied():
     together in the one artifact a human looks at.
     """
     points = _grid_points(3, 4, spacing=60)
-    plain = draw_lattice_overlay(_make_image(), rows=3, cols=4, image_points=points)
+    plain = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(3, 4), image_points=points
+    )
     captioned = draw_lattice_overlay(
         _make_image(),
-        rows=3,
-        cols=4,
+        rows_cols=_rows_cols(3, 4),
         image_points=points,
         caption="3x4  spacing 60.0px",
     )
@@ -168,7 +200,9 @@ def test_survives_corners_outside_the_frame():
     overlay, or the labeler sees a bare frame and reads it as "no detection".
     """
     points = _grid_points(3, 3, spacing=60, origin=(-40.0, -30.0))
-    out = draw_lattice_overlay(_make_image(), rows=3, cols=3, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(3, 3), image_points=points
+    )
     assert out.shape == (1200, 1600, 3)
     assert np.any(out != 128)
 
@@ -176,7 +210,9 @@ def test_survives_corners_outside_the_frame():
 def test_encodes_to_a_valid_jpeg_after_overlay():
     """Sanity on the seam with `encode_rectified_jpeg` downstream."""
     points = _grid_points(4, 4, spacing=70)
-    out = draw_lattice_overlay(_make_image(), rows=4, cols=4, image_points=points)
+    out = draw_lattice_overlay(
+        _make_image(), rows_cols=_rows_cols(4, 4), image_points=points
+    )
     ok, encoded = cv2.imencode(".jpg", out)
     assert ok
     assert encoded.tobytes()[:2] == b"\xff\xd8"

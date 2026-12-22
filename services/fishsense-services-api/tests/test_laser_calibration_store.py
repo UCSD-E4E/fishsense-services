@@ -1167,6 +1167,19 @@ async def _board_scene(owner_engine, lab, **target):
     return only, board, calibration
 
 
+async def test_a_board_with_no_margins_cannot_be_resolved(owner_engine, app_engine):
+    """The board fit renders the sheet, margins and all (fishsense-core
+    4.4.0). A board nobody has measured them on says so by name, rather than
+    being fitted with a guess."""
+    lab = await tenant(owner_engine)
+    only, _, _ = await _board_scene(
+        owner_engine, lab, name="Unmeasured board", margins=None
+    )
+
+    with pytest.raises(CalibrationInputsUnavailable, match="Unmeasured board.*margin"):
+        await _board_inputs(app_engine, lab, only)
+
+
 async def test_resolver_carries_the_board_geometry(owner_engine, app_engine):
     """The measured pitch reaches the child in the payload, read from the row,
     so a replayed child cannot pick up a different one. v2: per axis."""
@@ -1184,6 +1197,7 @@ async def test_resolver_carries_the_board_geometry(owner_engine, app_engine):
 
     assert (inputs.rows, inputs.cols) == (10, 14)
     assert (inputs.pitch_x_m, inputs.pitch_y_m) == (0.04223, 0.04211)
+    assert inputs.margins_m == (0.045, 0.121, 0.032, 0.117)
     assert (inputs.calibration_target_id, inputs.camera_calibration_id) == (
         board,
         calibration,

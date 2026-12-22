@@ -35,6 +35,7 @@ from fishsense_services_contracts.slate_calibration import (
     LaserCalibrationResult,
     LatticeImage,
     PerformCheckerboardCalibrationInput,
+    SheetMargins,
     PreprocessSlateImage,
     PreprocessSlateImagesInput,
     SlateCalibrationInput,
@@ -185,6 +186,21 @@ def test_a_checkerboard_target_has_a_pitch_per_axis():
         CheckerboardTarget(rows=10, cols=14, pitch_x_m=0.0, pitch_y_m=0.04211)
 
 
+def test_a_checkerboard_target_carries_its_sheets_margins():
+    """v29: the board fit (fishsense-core 4.4.0) renders the whole sheet, so
+    it needs the white margins. Optional on the wire, so a v28 payload still
+    parses; the processor refuses one without them."""
+    margins = SheetMargins(left_m=0.045, top_m=0.121, right_m=0.032, bottom_m=0.117)
+    target = CheckerboardTarget(
+        rows=10, cols=14, pitch_x_m=0.042, pitch_y_m=0.042, margins=margins
+    )
+    assert _round_trip(target) == target
+    v28 = {"rows": 10, "cols": 14, "pitch_x_m": 0.042, "pitch_y_m": 0.042}
+    assert CheckerboardTarget.model_validate(v28).margins is None
+    with pytest.raises(ValidationError):
+        SheetMargins(left_m=-0.01, top_m=0.1, right_m=0.1, bottom_m=0.1)
+
+
 def test_checkerboard_calibration_round_trips():
     payload = PerformCheckerboardCalibrationInput(
         mission_id=uuid4(),
@@ -251,6 +267,7 @@ def test_every_model_is_listed_for_the_published_schema():
         SlateObservation,
         SlateCalibrationInput,
         LaserCalibrationResult,
+        SheetMargins,
         CheckerboardTarget,
         CheckerboardCalibrationImage,
         PerformCheckerboardCalibrationInput,

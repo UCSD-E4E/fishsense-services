@@ -38,7 +38,10 @@ from fishsense_services_api.laser_calibration_store import (
     SlateObservationRow,
 )
 from fishsense_services_contracts.object_store import ObjectStoreConnection
-from fishsense_services_contracts.slate_calibration import LaserCalibrationResult
+from fishsense_services_contracts.slate_calibration import (
+    LaserCalibrationResult,
+    SheetMargins,
+)
 from fishsense_services_orchestrator.calibration.activities import (
     LaserCalibrationActivities,
 )
@@ -244,6 +247,7 @@ def _board_inputs(**overrides) -> CheckerboardInputs:
         "cols": 14,
         "pitch_x_m": 0.04223,
         "pitch_y_m": 0.04211,
+        "margins_m": (0.045, 0.121, 0.032, 0.117),
         "frames": [
             BoardFrame(uuid.UUID(int=101), f"{101:032x}", False, 600.0, 500.0),
             BoardFrame(uuid.UUID(int=102), f"{102:032x}", True, 610.0, 505.0),
@@ -269,6 +273,9 @@ async def test_resolver_carries_the_board_geometry(store):
     target = plan.payload.target
     assert (target.rows, target.cols) == (10, 14)
     assert (target.pitch_x_m, target.pitch_y_m) == (0.04223, 0.04211)
+    assert target.margins == SheetMargins(
+        left_m=0.045, top_m=0.121, right_m=0.032, bottom_m=0.117
+    )
     assert [image.capture_id for image in plan.payload.images] == [
         uuid.UUID(int=101),
         uuid.UUID(int=102),
