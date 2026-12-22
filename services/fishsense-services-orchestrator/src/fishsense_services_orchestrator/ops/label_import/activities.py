@@ -6,7 +6,8 @@ labeled on an old Label Studio and kept in the experiment's repository). The
 labels are read as the sync reads them (``plan``). Here:
 
 * refused, before anything is written, when the orchestrator is no member,
-  a folder's model is not a labeled fish model, a task id the tenant holds is
+  a folder's model is not a labeled fish model, a folder's board is not a
+  calibration target (or a folder names both), a task id the tenant holds is
   another capture's, or an export's project exists in hosted Label Studio:
   the sync reads a project it finds and would answer for these rows;
 * the dry run reports frames that already hold a live label of a kind in
@@ -63,6 +64,11 @@ class LabelImportActivities:
         )
         if unknown:
             raise _refuse(f"{unknown} is not a labeled fish model")
+        if request.folder_targets:
+            targets = await self._catalog.calibration_target_names(tenant_id)
+            unknown = sorted(set(request.folder_targets.values()) - targets)
+            if unknown:
+                raise _refuse(f"{unknown} is not a calibration target")
         paths = []
         for raw in [*request.head_tail_export, *request.laser_export]:
             frame = frame_of(
@@ -79,6 +85,7 @@ class LabelImportActivities:
                 dataset_path=request.dataset_path,
                 captures=captures,
                 folder_models=request.folder_models,
+                folder_targets=request.folder_targets,
                 top_three=request.top_three,
                 rule=request.rule,
                 source=request.source,

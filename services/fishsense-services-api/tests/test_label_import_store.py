@@ -277,3 +277,10 @@ async def test_the_catalog_acts_only_as_a_member(owner_engine, app_engine, tenan
 
     with pytest.raises(NotAMember):
         await catalog.captures_by_path(other, [f"{ROOT}/x.ORF"])
+
+
+async def test_the_plan_reads_the_calibration_targets_by_name(tenants, catalog):
+    """A folder's board must be a target that exists (0093 seeds this one)."""
+    names = await catalog.calibration_target_names(tenants["lab"])
+
+    assert "calib.io 18x25 30 mm" in names

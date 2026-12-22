@@ -50,6 +50,9 @@ class FakeCatalog:
         self.elsewhere = elsewhere or {}
         self.written = None
 
+    async def calibration_target_names(self, tenant_id):
+        return {"calib.io 18x25 30 mm", "E4E Checkerboard"}
+
     async def resolve_tenant(self, slug):
         return LAB if self.member and slug == "lab" else None
 
@@ -130,6 +133,10 @@ async def test_a_dry_run_writes_nothing_and_reports_the_plan():
         ("not a member", FakeCatalog(member=False), None, {}),
         ("not a labeled fish model", None, None,
          {"folder_models": {"Lure 1 Depth 1": "Goldfish"}}),
+        ("not a calibration target", None, None,
+         {"folder_targets": {"Laser Calibration": "calib.io 18x25 31 mm"}}),
+        ("both", None, None,
+         {"folder_targets": {"Lure 1 Depth 1": "calib.io 18x25 30 mm"}}),
         ("held by another capture",
          FakeCatalog(held={("head_tail", TASKS["head_tail_points"]["id"]): uuid.UUID(int=9)}),
          None, {}),
@@ -181,4 +188,20 @@ async def test_an_apply_skips_what_is_already_there():
 
     assert [l.ls_task_id for l in catalog.written["laser"]] == [
         TASKS["laser_empty"]["id"]
+    ]
+
+
+async def test_a_folder_target_labels_its_frames_with_the_board():
+    catalog, acts = _activities()
+    request = _request(folder_targets={"Laser Calibration": "calib.io 18x25 30 mm"})
+    plan = await _plan(acts, request)
+
+    assert plan.by_folder["Laser Calibration"]["species"] == 1
+    await ActivityEnvironment().run(
+        acts.import_label_studio_labels, request, plan.plan_sha256
+    )
+    contents = sorted(l.content_of_image for l in catalog.written["species"])
+    assert contents == [
+        "Calibration Targets, calib.io 18x25 30 mm",
+        "Fish Model, Green Stickbait",
     ]

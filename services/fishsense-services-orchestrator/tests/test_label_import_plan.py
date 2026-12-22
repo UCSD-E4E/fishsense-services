@@ -9,8 +9,11 @@ The fixtures are four real tasks from that experiment's exports
   pixels by the section's own frame size, "Is not a fish" as an answered task
   with no points, a task with no keypoint as an answered laser with no dot;
 * an image is found by its frame folder and file name under the dataset;
-* a frame folder's model comes from the stated rule, only for a head/tail
-  with points, and says which rule;
+* a frame folder's model comes from the stated rule, for every head/tail
+  answered in it, and says which rule; only one with points is top three (the
+  owner, 2026-12-21: "Is not a fish" frames are their lure, not top three);
+* a frame folder's calibration target labels each of its head/tail frames
+  with the board, the species step's own choice (the owner, 2026-12-21);
 * the plan's digest covers what would be written, and only that.
 """
 
@@ -37,10 +40,13 @@ PREFIX = (
 ROOT = "/fishsense_data/2025.01.29.FishSense NIWC.Scripps Pier/ED-00"
 RULE = "the owner, 2026-12-21: the folder name is the lure; all top three"
 MODELS = {"Lure 1 Depth 1": "Green Stickbait", "Lure 1 Depth 2": "Green Stickbait"}
+LURES = {**MODELS, "Lure 9 Depth 3": "Clear Shrimp"}
+BOARD = {"Laser Calibration": "calib.io 18x25 30 mm"}
 CAPTURES = {
     f"{ROOT}/Lure 1 Depth 1/P1290047.ORF": uuid.UUID(int=1),
     f"{ROOT}/Lure 1 Depth 2/P1290210.ORF": uuid.UUID(int=2),
     f"{ROOT}/Laser Calibration/P1290001.ORF": uuid.UUID(int=3),
+    f"{ROOT}/Lure 9 Depth 3/P1290786.ORF": uuid.UUID(int=4),
 }
 
 
@@ -115,7 +121,7 @@ def test_a_laser_is_the_sync_pixels_and_an_empty_task_has_no_dot():
     assert empty.completed and empty.x is None and empty.capture_id == uuid.UUID(int=2)
 
 
-def test_a_folder_model_labels_only_a_head_tail_with_points_and_names_its_rule():
+def test_a_folder_model_labels_its_head_tail_frames_and_names_its_rule():
     plan = _plan()
 
     (species,) = plan.species
@@ -128,6 +134,37 @@ def test_a_folder_model_labels_only_a_head_tail_with_points_and_names_its_rule()
     )
     assert species.ls_payload["rule"] == RULE
     assert species.ls_payload["folder"] == "Lure 1 Depth 1"
+
+
+def test_a_lure_frame_that_is_not_a_fish_is_its_lure_but_not_top_three():
+    plan = _plan(
+        head_tail=[TASKS["head_tail_points"], TASKS["head_tail_lure_not_a_fish"]],
+        folder_models=LURES,
+    )
+
+    by_capture = {s.capture_id: s for s in plan.species}
+    shrimp = by_capture[uuid.UUID(int=4)]
+    assert shrimp.content_of_image == "Fish Model, Clear Shrimp"
+    assert shrimp.top_three_photos_of_group is False
+    assert shrimp.ls_payload["top_three"] is False
+    assert shrimp.ls_task_id == TASKS["head_tail_lure_not_a_fish"]["id"]
+    assert by_capture[uuid.UUID(int=1)].top_three_photos_of_group is True
+
+
+def test_a_folder_target_labels_its_frames_with_the_board():
+    plan = _plan(folder_targets=BOARD)
+
+    board = next(s for s in plan.species if s.capture_id == uuid.UUID(int=3))
+    assert board.content_of_image == "Calibration Targets, calib.io 18x25 30 mm"
+    assert board.top_three_photos_of_group is False
+    assert board.ls_task_id == TASKS["head_tail_not_a_fish"]["id"]
+    assert board.ls_payload["target"] == "calib.io 18x25 30 mm"
+    assert board.ls_payload["rule"] == RULE
+
+
+def test_a_folder_names_a_model_or_a_target_not_both():
+    with pytest.raises(ValueError, match="both"):
+        _plan(folder_targets={"Lure 1 Depth 1": "calib.io 18x25 30 mm"})
 
 
 def test_counts_are_by_folder_and_an_image_with_no_capture_is_left_out():
@@ -147,9 +184,12 @@ def test_the_digest_covers_what_would_be_written():
     assert _plan().plan_sha256 == same
     assert _plan(top_three=False).plan_sha256 != same
     assert _plan(folder_models={}).plan_sha256 != same
+    assert _plan(folder_targets=BOARD).plan_sha256 != same
     assert _plan(captures={**CAPTURES, "unused": uuid.UUID(int=9)}).plan_sha256 == same
 
 
 def test_a_rule_must_be_stated_to_label_by_folder():
     with pytest.raises(ValueError, match="rule"):
         _plan(rule=None)
+    with pytest.raises(ValueError, match="rule"):
+        _plan(rule=None, folder_models={}, top_three=False, folder_targets=BOARD)

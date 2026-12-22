@@ -129,6 +129,15 @@ class LabelImportCatalog(ServicePrincipal):
             )
             return {r.source_path: r.id for r in rows}
 
+    async def calibration_target_names(self, tenant_id: uuid.UUID) -> set[str]:
+        """Every calibration target's current name: a folder's board must be
+        one, or the species label it gets would name nothing."""
+        async with self._tenant(tenant_id) as conn:
+            rows = await conn.execute(
+                text("SELECT name FROM current_calibration_targets")
+            )
+            return set(rows.scalars())
+
     async def held_task_ids(
         self, tenant_id: uuid.UUID, kind: str, task_ids: Sequence[int]
     ) -> dict[int, uuid.UUID]:

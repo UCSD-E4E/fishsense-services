@@ -24,10 +24,14 @@ class LabelImportRequest(BaseModel):
     #: The exports' tasks, as Label Studio's JSON export wrote them.
     head_tail_export: List[Dict[str, Any]] = Field(default_factory=list)
     laser_export: List[Dict[str, Any]] = Field(default_factory=list)
-    #: A stated rule: the model each frame folder holds. Each head/tail with
-    #: points in such a folder gets a species label of it.
+    #: A stated rule: the model each frame folder holds. Each head/tail
+    #: answered in such a folder gets a species label of it.
     folder_models: Dict[str, str] = Field(default_factory=dict)
-    #: A stated rule: those species labels are top three of their group.
+    #: A stated rule: the calibration target each frame folder holds. Each
+    #: head/tail in such a folder gets a species label of the board.
+    folder_targets: Dict[str, str] = Field(default_factory=dict)
+    #: A stated rule: those species labels are top three of their group (only
+    #: a head/tail with points; never a board).
     top_three: bool = False
     #: Who stated the rules, and when. Required with either.
     rule: str | None = None
