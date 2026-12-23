@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.93.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.93.0...v0.93.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **calibration:** let the checkerboard run outlive its board fit ([8d6a1f8](https://github.com/UCSD-E4E/fishsense-services/commit/8d6a1f875c747a476a223ad0a78a07d06e05f04e))
+* **calibration:** let the checkerboard run outlive its board fit ([54deff5](https://github.com/UCSD-E4E/fishsense-services/commit/54deff597fbed0e7b39ee3f5678f0ee4cb0c9c7a))
+
 ## [0.93.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.92.0...v0.93.0) (2026-12-23)
 
 
