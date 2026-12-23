@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.93.2](https://github.com/UCSD-E4E/fishsense-services/compare/v0.93.1...v0.93.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **labels:** retire laser and head/tail projects without losing labels ([cae9268](https://github.com/UCSD-E4E/fishsense-services/commit/cae92686e135692de2a1e0ab830a96ba75168a77))
+* **labels:** retire laser and head/tail projects without losing labels ([28ee5da](https://github.com/UCSD-E4E/fishsense-services/commit/28ee5daebfc2b65c6d71a14cb2add7f19c7309f8))
+
 ## [0.93.1](https://github.com/UCSD-E4E/fishsense-services/compare/v0.93.0...v0.93.1) (2026-12-23)
 
 
