@@ -273,9 +273,11 @@ class PerformCheckerboardCalibrationParentWorkflow:
                     "perform-checkerboard-calibration", target.mission_id
                 ),
                 task_queue=PROCESSOR_TASK_QUEUE,
-                # Generous: a rawpy decode and a corner search per frame, two
-                # at a time, over as many as 133 frames.
-                execution_timeout=timedelta(hours=2),
+                # Generous: a rawpy decode and a board fit per frame, over as
+                # many as 256 frames (mission 522). The fit (fishsense-core
+                # 4.4.0) costs up to ~150 CPU-seconds a frame, on pods of 4-8
+                # CPUs: hours, where OpenCV's corner search took minutes.
+                execution_timeout=timedelta(hours=8),
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
                 result_type=LaserCalibrationResult,
             )
@@ -412,7 +414,7 @@ class VerifyCheckerboardLatticeParentWorkflow:
                     "verify-checkerboard-lattice", target.mission_id
                 ),
                 task_queue=PROCESSOR_TASK_QUEUE,
-                execution_timeout=timedelta(hours=2),
+                execution_timeout=timedelta(hours=8),
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
                 result_type=List[CheckerboardLatticeRender],
             )

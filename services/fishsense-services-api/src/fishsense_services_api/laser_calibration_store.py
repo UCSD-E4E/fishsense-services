@@ -168,6 +168,8 @@ class CheckerboardInputs:
     cols: int
     pitch_x_m: float
     pitch_y_m: float
+    #: The sheet's white margins: left, top, right, bottom (0096).
+    margins_m: tuple[float, float, float, float]
     frames: list[BoardFrame]
     mission_dots: list[tuple[float, float]]
     inputs_as_of: datetime | None
@@ -526,12 +528,19 @@ async def checkerboard_calibration_inputs(
     board = (
         await conn.execute(
             text("""
-                SELECT interior_rows, interior_cols, pitch_x_m, pitch_y_m
+                SELECT name, interior_rows, interior_cols, pitch_x_m, pitch_y_m,
+                       margin_left_m, margin_top_m, margin_right_m, margin_bottom_m
                 FROM calibration_targets WHERE id = :id
                 """),
             {"id": setup.target_id},
         )
     ).one()
+    # All four or none (0096's constraint).
+    if board.margin_left_m is None:
+        raise CalibrationInputsUnavailable(
+            f"calibration target {board.name!r} has no sheet margins, which the "
+            "board fit needs: measure them and set them on its row"
+        )
     frames = await conn.execute(
         text(f"""
             SELECT c.id, c.checksum, c.v1_id IS NOT NULL AS from_v1, dot.x, dot.y
@@ -554,6 +563,12 @@ async def checkerboard_calibration_inputs(
         cols=board.interior_cols,
         pitch_x_m=board.pitch_x_m,
         pitch_y_m=board.pitch_y_m,
+        margins_m=(
+            board.margin_left_m,
+            board.margin_top_m,
+            board.margin_right_m,
+            board.margin_bottom_m,
+        ),
         frames=[
             BoardFrame(r.id, r.checksum, r.from_v1, float(r.x), float(r.y))
             for r in frames

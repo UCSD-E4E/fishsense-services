@@ -51,6 +51,7 @@ from fishsense_services_contracts.slate_calibration import (
     CheckerboardTarget,
     LatticeImage,
     PerformCheckerboardCalibrationInput,
+    SheetMargins,
     SlateCalibrationInput,
     SlateObservation,
     VerifyCheckerboardLatticeInput,
@@ -230,11 +231,15 @@ class LaserCalibrationActivities:
 
     @staticmethod
     def _target(inputs: CheckerboardInputs) -> CheckerboardTarget:
+        left, top, right, bottom = inputs.margins_m
         return CheckerboardTarget(
             rows=inputs.rows,
             cols=inputs.cols,
             pitch_x_m=inputs.pitch_x_m,
             pitch_y_m=inputs.pitch_y_m,
+            margins=SheetMargins(
+                left_m=left, top_m=top, right_m=right, bottom_m=bottom
+            ),
         )
 
     @activity.defn(name="resolve_checkerboard_calibration_inputs")

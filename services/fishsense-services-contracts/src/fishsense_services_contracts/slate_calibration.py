@@ -44,6 +44,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     NonNegativeInt,
+    NonNegativeFloat,
     PositiveFloat,
     PositiveInt,
     model_validator,
@@ -61,6 +62,7 @@ __all__ = [
     "LaserCalibrationResult",
     "LatticeImage",
     "PerformCheckerboardCalibrationInput",
+    "SheetMargins",
     "Point",
     "PreprocessSlateImage",
     "PreprocessSlateImagesInput",
@@ -171,6 +173,18 @@ class LaserCalibrationResult(BaseModel):
 # --- checkerboard -------------------------------------------------------------
 
 
+class SheetMargins(BaseModel):
+    """The white margin from a board's outer squares to each edge of its
+    sheet, in meters, with the sheet the right way up. A value: frozen."""
+
+    model_config = ConfigDict(frozen=True)
+
+    left_m: NonNegativeFloat
+    top_m: NonNegativeFloat
+    right_m: NonNegativeFloat
+    bottom_m: NonNegativeFloat
+
+
 class CheckerboardTarget(BaseModel):
     """A planar board, as its current `calibration_targets` version measures it.
 
@@ -185,6 +199,9 @@ class CheckerboardTarget(BaseModel):
     cols: PositiveInt
     pitch_x_m: PositiveFloat
     pitch_y_m: PositiveFloat
+    #: v29. None only from a sender older than that: the board fit renders the
+    #: sheet, so the processor refuses a board without them.
+    margins: SheetMargins | None = None
 
 
 class CheckerboardCalibrationImage(BaseModel):
@@ -219,6 +236,9 @@ class CheckerboardObservation(BaseModel):
     laser_y: float
     detected_rows: int | None = None
     detected_cols: int | None = None
+    #: v29: how many corners were measured. The fit keeps only those it
+    #: could, so this may be fewer than rows x cols.
+    detected_corners: int | None = None
     #: no_usable_board | dot_off_board | no_pose | no_ray_plane_intersection
     skip_reason: str | None = None
 
@@ -259,6 +279,7 @@ class CheckerboardLatticeRender(BaseModel):
     detected_cols: int | None = None
     median_spacing_px: float | None = None
     #: Detected corners in rectified pixels, row-major, rounded to 1/100 px.
+    #: Only the ones measured (v29): up to detected_rows x detected_cols.
     corners: list[list[float]] | None = None
     width: int | None = None
     height: int | None = None
@@ -272,6 +293,7 @@ SLATE_CALIBRATION_MODELS = (
     SlateObservation,
     SlateCalibrationInput,
     LaserCalibrationResult,
+    SheetMargins,
     CheckerboardTarget,
     CheckerboardCalibrationImage,
     PerformCheckerboardCalibrationInput,

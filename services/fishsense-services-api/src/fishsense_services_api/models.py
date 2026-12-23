@@ -292,7 +292,14 @@ class CalibrationTarget(Base):
     """A checkerboard; versioned by ``valid_from``, pitch per axis."""
 
     __tablename__ = "calibration_targets"
-    __table_args__ = (UniqueConstraint("name", "valid_from"),)
+    __table_args__ = (
+        UniqueConstraint("name", "valid_from"),
+        CheckConstraint(
+            "num_nulls(margin_left_m, margin_top_m, margin_right_m, "
+            "margin_bottom_m) IN (0, 4)",
+            name="calibration_targets_margins_together_check",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(Text)
@@ -304,6 +311,11 @@ class CalibrationTarget(Base):
     valid_from: Mapped[datetime] = _created_at()
     v1_id: Mapped[int | None] = _v1_id()
     number: Mapped[int] = _number()
+    #: The sheet's white margins, all four or none (0096).
+    margin_left_m: Mapped[float | None] = mapped_column(Double)
+    margin_top_m: Mapped[float | None] = mapped_column(Double)
+    margin_right_m: Mapped[float | None] = mapped_column(Double)
+    margin_bottom_m: Mapped[float | None] = mapped_column(Double)
 
 
 class FishModelReference(Base):

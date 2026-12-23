@@ -29,8 +29,11 @@ dependencies = [
     # preloading NVBLAS. Re-fitted on every cohort dive in a read-only dry
     # run before AUTOMATIC_CALIBRATION_VERSION size-constancy-3 shipped
     # (#354).
+    # 4.4.0 (2026-12-22) adds board_fit, which finds the checkerboards in
+    # place of its OpenCV detector (checkerboard/board.py). Nothing else in
+    # the package changed.
     # Base install only -- torch is behind the `torch` extra below.
-    "fishsense-core==4.3.2",
+    "fishsense-core==4.4.0",
     "boto3>=1.35.0",
     "pymupdf>=1.26.6",
     "pandas>=2.3.3",
@@ -42,7 +45,7 @@ dependencies = [
 # Kept out of the base install so CI and the per-image and light images don't
 # pull torch and its CUDA runtime. The GPU image installs `--extra torch`.
 torch = [
-    "fishsense-core[laser-detector,slate,headtail-keypoints]==4.3.2",
+    "fishsense-core[laser-detector,slate,headtail-keypoints]==4.4.0",
     # SAM3: Meta publishes no wheel. Pinned to v1's commit so the stage can't
     # change under HEADTAIL_PREDICTOR_VERSION without a visible diff.
     "sam3 @ git+https://github.com/facebookresearch/sam3.git@8e451d5eb43c817b64ae7577fb7b9ae223db88a9",
@@ -75,7 +78,7 @@ fishsense-services-processor = "fishsense_services_processor.worker:run"
 [tool.uv.sources]
 fishsense-services-contracts = { workspace = true }
 fishsense-core = [
-    { url = "https://github.com/UCSD-E4E/fishsense-core/releases/download/fishsense-core-v4.3.2/fishsense_core-4.3.2-cp313-cp313-manylinux_2_34_x86_64.whl", marker = "python_version == '3.13'" },
+    { url = "https://github.com/UCSD-E4E/fishsense-core/releases/download/fishsense-core-v4.4.0/fishsense_core-4.4.0-cp313-cp313-manylinux_2_34_x86_64.whl", marker = "python_version == '3.13'" },
 ]
 
 [build-system]

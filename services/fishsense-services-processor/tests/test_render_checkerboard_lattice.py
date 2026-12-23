@@ -29,6 +29,7 @@ from fishsense_services_contracts.object_store import ObjectRef
 from fishsense_services_contracts.slate_calibration import (
     CheckerboardObservation,
     CheckerboardTarget,
+    SheetMargins,
 )
 from fishsense_services_processor.checkerboard import activities as sut
 from fishsense_services_processor.checkerboard.activities import (
@@ -49,7 +50,7 @@ _RENDER = ObjectRef(
     bucket="labels",
     key=f"tenants/{_TENANT}/checkerboard_lattice_jpeg/{'c' * 32}.JPG",
 )
-_TARGET = CheckerboardTarget(rows=_ROWS, cols=_COLS, pitch_x_m=0.042, pitch_y_m=0.042)
+_PITCH = 0.042
 
 
 def _board_gray(square: int = _SQUARE_PX, border: int = _BORDER) -> np.ndarray:
@@ -64,12 +65,38 @@ def _board_gray(square: int = _SQUARE_PX, border: int = _BORDER) -> np.ndarray:
     return img
 
 
+def _target(border: int = _BORDER, square: int = _SQUARE_PX) -> CheckerboardTarget:
+    margin = border / square * _PITCH
+    return CheckerboardTarget(
+        rows=_ROWS,
+        cols=_COLS,
+        pitch_x_m=_PITCH,
+        pitch_y_m=_PITCH,
+        margins=SheetMargins(
+            left_m=margin, top_m=margin, right_m=margin, bottom_m=margin
+        ),
+    )
+
+
+def _photo(gray: np.ndarray) -> np.ndarray:
+    """A frame of the sheet: gray water around it, blur and sensor noise.
+    Core's fit looks for the sheet's edge, and on perfectly flat gray its
+    acceptance score divides by next to nothing."""
+    pad = 150
+    frame = np.full((gray.shape[0] + 2 * pad, gray.shape[1] + 2 * pad), 90, np.uint8)
+    frame[pad:-pad, pad:-pad] = np.clip(gray, 30, 225)
+    frame = cv2.GaussianBlur(frame, (0, 0), 1.0).astype(np.float64)
+    frame += np.random.default_rng(0).normal(0, 2, frame.shape)
+    return cv2.cvtColor(frame.clip(0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
 def _board() -> np.ndarray:
-    return cv2.cvtColor(_board_gray(), cv2.COLOR_GRAY2BGR)
+    return _photo(_board_gray())
 
 
 def _blank() -> np.ndarray:
-    return np.full((800, 1000, 3), 200, np.uint8)
+    noise = np.random.default_rng(0).normal(200, 2, (800, 1000, 3))
+    return noise.clip(0, 255).astype(np.uint8)
 
 
 @pytest.fixture
@@ -96,7 +123,9 @@ def _dot(image, dot):
     return dot if dot is not None else (width / 2, height / 2)
 
 
-def _payload(image: np.ndarray, *, dot=None) -> RenderCheckerboardLatticeInput:
+def _payload(
+    image: np.ndarray, *, dot=None, target=None
+) -> RenderCheckerboardLatticeInput:
     dot_x, dot_y = _dot(image, dot)
     return RenderCheckerboardLatticeInput(
         capture_id=uuid.UUID(int=11),
@@ -106,12 +135,12 @@ def _payload(image: np.ndarray, *, dot=None) -> RenderCheckerboardLatticeInput:
         laser_y=dot_y,
         camera_matrix=_K,
         distortion_coefficients=[0.0] * 5,
-        target=_TARGET,
+        target=target or _target(),
     )
 
 
 def _detect_payload(
-    image: np.ndarray, *, dot=None
+    image: np.ndarray, *, dot=None, target=None
 ) -> DetectCheckerboardLaserPointInput:
     dot_x, dot_y = _dot(image, dot)
     return DetectCheckerboardLaserPointInput(
@@ -121,7 +150,7 @@ def _detect_payload(
         laser_y=dot_y,
         camera_matrix=_K,
         distortion_coefficients=[0.0] * 5,
-        target=_TARGET,
+        target=target or _target(),
     )
 
 
@@ -341,18 +370,16 @@ async def test_a_skipped_render_writes_nothing(rectified_is, monkeypatch):
     assert store.uploaded == []
 
 
-# ---------- the every-other-row lattice: a live 2x scale error ----------
+# ---------- the every-other-row lattice: a 2x scale error, gone ----------
 #
-# fishsense-core#98 found it with core's own gate (`checker_parity`): on a
-# board seen at an angle, a saturated laser dot of 16 px radius or more makes
-# `findChessboardCornersSB` fall back to a 7 x 10 grid of the 10 x 14 board
-# that is EVERY OTHER ROW -- adjacent detected rows ~66 px apart against
-# ~33 px squares. Labeled one pitch apart, that halves the board's distance
-# along that axis, and so every depth the frame contributes. Its homography
-# is perfect, so services' own copy of the detector (through v0.56.0)
-# accepted it, and its test asserted the frame was kept. These pin the
-# refusal at the call sites, on core's synthetic frame (40 px squares, an
-# 80 px border, the warp below).
+# fishsense-core#98: on a board seen at an angle, a saturated laser dot of
+# 16 px radius or more made `findChessboardCornersSB` fall back to a 7 x 10
+# grid of the 10 x 14 board that is EVERY OTHER ROW. Labeled one pitch apart,
+# that halved the board's distance and so every depth the frame gave, and its
+# homography is perfect. Services' own detector accepted it (through
+# v0.56.0); core 4.3.x refused the frame. The board fit draws the declared
+# board, so it has no coarser lattice to fall into: the same frame now gives
+# its point, at the depth a small dot gives.
 
 
 def _warped_core_board(radius: int) -> np.ndarray:
@@ -376,7 +403,7 @@ def _warped_core_board(radius: int) -> np.ndarray:
 
 @pytest.mark.parametrize("radius", [16, 20])
 def test_the_frame_really_is_latticed_every_other_row(radius):
-    """The precondition, so the refusals below are refusals of THIS fault.
+    """The precondition: OpenCV still falls for this frame.
 
     Raw OpenCV, called as core calls it (its requested pattern and flags,
     read from core so they cannot drift apart), on every seed core tries:
@@ -409,52 +436,33 @@ def test_the_frame_really_is_latticed_every_other_row(radius):
 
 
 @pytest.mark.parametrize("radius", [16, 20])
-def test_detect_refuses_a_lattice_at_twice_the_pitch(rectified_is, radius):
-    """No point in space from a frame whose depth would be half the truth."""
-    board = _warped_core_board(radius)
-    rectified_is(board)
+def test_a_large_dot_no_longer_costs_the_frame_or_halves_its_depth(
+    rectified_is, radius
+):
+    depths, spacings = [], []
+    target = _target(border=80, square=40)
+    for size in (4, radius):
+        board = _photo(cv2.cvtColor(_warped_core_board(size), cv2.COLOR_BGR2GRAY))
+        rectified_is(board)
+        observation = sut._observe(  # pylint: disable=protected-access
+            b"raw", _detect_payload(board, target=target)
+        )
+        render, _ = sut._render(  # pylint: disable=protected-access
+            b"raw", _payload(board, target=target)
+        )
+        assert observation.skip_reason is None and render.skip_reason is None
+        depths.append(observation.point[2])
+        spacings.append(render.median_spacing_px)
 
-    observation = sut._observe(  # pylint: disable=protected-access
-        b"raw", _detect_payload(board)
-    )
-
-    assert observation.point is None
-    assert observation.skip_reason == "no_usable_board"
-
-
-@pytest.mark.parametrize("radius", [16, 20])
-def test_render_refuses_a_lattice_at_twice_the_pitch(rectified_is, radius):
-    """The lattice study mirrors the fit's admission, so it drops it too."""
-    board = _warped_core_board(radius)
-    rectified_is(board)
-
-    render, jpeg = sut._render(  # pylint: disable=protected-access
-        b"raw", _payload(board)
-    )
-
-    assert render.skip_reason == "no_usable_board"
-    assert jpeg is None
+    assert depths[1] == pytest.approx(depths[0], rel=0.005)
+    assert spacings[1] == pytest.approx(spacings[0], rel=0.01)
 
 
-@pytest.mark.parametrize("radius", [4, 8, 12])
-def test_a_smaller_dot_still_yields_a_point(rectified_is, radius):
-    """The control: the gate must not eat the frames it exists to protect."""
-    board = _warped_core_board(radius)
-    rectified_is(board)
-
-    observation = sut._observe(  # pylint: disable=protected-access
-        b"raw", _detect_payload(board)
-    )
-
-    assert observation.skip_reason is None
-    assert observation.point is not None
-
-
-def test_detect_gives_the_same_observation_for_the_same_frame(rectified_is):
-    """Detection is seeded (since 4.3.1, a fixed sequence of seeds): an
-    occluded board used to come back as a different sub-grid per call (fishsense-core#98: 4 x 10, 5 x 3 or 3 x 3 over 20 calls),
-    and with it a different outcome for the same frame (unseeded, this one
-    flips between a point and `no_usable_board`)."""
+def test_an_occluded_board_reads_the_same_every_time(rectified_is):
+    """OpenCV's detection of an occluded board changed from call to call
+    (fishsense-core#98). The board fit runs in parallel and breaks ties in a
+    fixed order. And the outcomes themselves, so failing alike cannot pass: a
+    dot on the occluder is refused, one on the board beside it is a point."""
     board = _board()
     height, width = board.shape[:2]
     size = 4 * _SQUARE_PX
@@ -463,22 +471,17 @@ def test_detect_gives_the_same_observation_for_the_same_frame(rectified_is):
         width // 2 - size // 2 : width // 2 + size // 2,
     ] = 128
     rectified_is(board)
-    payload = _detect_payload(board, dot=(_BORDER + 1.5 * _SQUARE_PX,) * 2)
 
-    observations = {
-        sut._observe(
-            b"raw", payload
-        ).model_dump_json()  # pylint: disable=protected-access
-        for _ in range(10)
-    }
+    def observe(dot):
+        return sut._observe(  # pylint: disable=protected-access
+            b"raw", _detect_payload(board, dot=dot)
+        )
 
-    assert len(observations) == 1
-    # And the outcome itself, so a detector that always fails cannot pass by
-    # failing the same way ten times (review of #353): seeded, the occluded
-    # board is found as a sub-grid beside the occluder, and the dot is off it.
-    (only,) = observations
-    observation = CheckerboardObservation.model_validate_json(only)
-    assert observation.skip_reason == "dot_off_board"
+    beside = (width / 2 - 5 * _SQUARE_PX, height / 2)
+    first = observe(beside)
+    assert first.point is not None
+    assert [observe(beside) for _ in range(2)] == [first, first]
+    assert observe((width / 2, height / 2)).skip_reason == "dot_off_board"
 
 
 def test_a_frame_that_is_not_8_bit_is_an_error_not_a_skip(rectified_is):

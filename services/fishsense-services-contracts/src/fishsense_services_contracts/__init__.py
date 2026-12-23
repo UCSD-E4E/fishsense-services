@@ -32,6 +32,11 @@ from fishsense_services_contracts.task_queues import (
     PROCESSOR_TASK_QUEUE,
 )
 
+#: v29 (2026-12-22): a checkerboard carries its sheet's margins
+#: (`CheckerboardTarget.margins`, `SheetMargins`), which fishsense-core
+#: 4.4.0's board fit renders, and an observation says how many corners it
+#: measured (`CheckerboardObservation.detected_corners`). Optional; v28
+#: parses, though the processor refuses to fit a board without margins.
 #: v28 (2026-11-09): phone captures measured on the server as FishSense Mobile
 #: measures them (`phone_measurement`: `PhoneMeasureInput`, `PhoneMeasured`),
 #: and masks gain the ``phone`` source (`masks.MASK_SOURCES`). New models and
@@ -112,7 +117,7 @@ from fishsense_services_contracts.task_queues import (
 #: JSON is unchanged -- each renamed field keeps its old name on the wire
 #: (`renamed.py`) -- so a v6 processor and a v7 orchestrator interoperate; only
 #: the published schema's model names differ.
-CONTRACT_VERSION = 28
+CONTRACT_VERSION = 29
 
 
 def _discover_models() -> tuple[type[BaseModel], ...]:

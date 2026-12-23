@@ -64,7 +64,12 @@ __all__ = [
 ]
 
 #: A frame the detector cannot take at all fails once (see the docstring).
-_FRAME_RETRY = RetryPolicy(non_retryable_error_types=["TypeError"])
+#: `ValueError` is a board sent without its sheet's margins (contract v28).
+_FRAME_RETRY = RetryPolicy(non_retryable_error_types=["TypeError", "ValueError"])
+
+#: The board fit costs up to ~150 CPU-seconds, three times that for a frame it
+#: searches twice, and two frames share a pod of 4-8 CPUs.
+_FRAME_TIMEOUT = timedelta(minutes=20)
 
 
 @workflow.defn
@@ -100,7 +105,7 @@ class PerformCheckerboardCalibrationWorkflow:
                         distortion_coefficients=payload.distortion_coefficients,
                         target=payload.target,
                     ),
-                    start_to_close_timeout=timedelta(minutes=10),
+                    start_to_close_timeout=_FRAME_TIMEOUT,
                     retry_policy=_FRAME_RETRY,
                     result_type=CheckerboardObservation,
                 )
@@ -157,7 +162,7 @@ class VerifyCheckerboardLatticeWorkflow:
                         distortion_coefficients=payload.distortion_coefficients,
                         target=payload.target,
                     ),
-                    start_to_close_timeout=timedelta(minutes=10),
+                    start_to_close_timeout=_FRAME_TIMEOUT,
                     retry_policy=_FRAME_RETRY,
                     result_type=CheckerboardLatticeRender,
                 )

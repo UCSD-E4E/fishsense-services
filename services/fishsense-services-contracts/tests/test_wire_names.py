@@ -65,4 +65,4 @@ def test_the_version_is_pinned():
     each render's thumbnail; v12 (2026-10-21) SAM masks stored as files; v13
     (2026-10-21) the shadow calibration; v14 (2026-10-22) the mask backfill; v15 (2026-10-22) calibration v3's replay; v16 its SAM sizes; v17 their predicted SD; v18 calibration v4's slate pose; v19 the SimCC keypoint replay; v20 BioCLIP with model classes; v21 the `is_measurable` laser-dot gate (`low_parallax`); v22 the automatic dot's color; v23 calibration v4's pose scores both ways up; v24 its dot on the board's own plane; v25 the laser-color backfill; v26 calibration v4's error bar at each range; v27 the checked borrow; v28 phone captures measured as the app measures them.
     """
-    assert CONTRACT_VERSION == 28
+    assert CONTRACT_VERSION == 29
