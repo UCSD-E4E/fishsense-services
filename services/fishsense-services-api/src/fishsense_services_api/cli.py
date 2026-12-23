@@ -72,11 +72,15 @@ fishsense-services-api retire-slate-project --tenant lab --mission 508 \\
                                     # Label Studio projects (0092), supersede
                                     # their placeholders, and clear its slate
                                     # template; --apply <fingerprint>
-fishsense-services-api retire-label-project --kind species --tenant lab \\
-    --mission 554 --reason 'answered by the import' [--allow-requeue]
+python -m fishsense_services_orchestrator.ops.retire_label_project \\
+    --kind species --tenant lab --mission 554 \\
+    --reason 'answered by the import' [--allow-requeue]
                                     # dry run: the same for a laser, species
                                     # or head/tail project; refused while a
-                                    # frame would be queued again
+                                    # frame would be queued again, or a label
+                                    # finished in Label Studio is not synced.
+                                    # On the orchestrator's image (the smoke
+                                    # service): this one can't ask
 fishsense-services-api system-admin --user <sub> --grant [--apply]
                                     # dry run: may open any tenant, read-only
                                     # until they unlock it (0056)
@@ -96,7 +100,7 @@ import shlex
 import sys
 import uuid
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -196,9 +200,11 @@ from fishsense_services_api.slate_label_retirement import (
     plan_retirement,
 )
 from fishsense_services_api.slate_project_retirement import (
+    FinishedTasks,
     ProjectRetirementPlan,
     ProjectRetirementRefused,
     apply_project_retirement,
+    live_project_ids,
     plan_project_retirement,
 )
 from fishsense_services_api.tenant_stores import TenantStores
@@ -556,7 +562,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def main(argv: Sequence[str]) -> int:
+#: Asked for a mission's Label Studio project ids, answers with each one's
+#: finished tasks. Injected: this package has no Label Studio client.
+FinishedTasksLookup = Callable[[Sequence[int]], Awaitable[FinishedTasks]]
+
+
+async def main(
+    argv: Sequence[str], *, finished_tasks: FinishedTasksLookup | None = None
+) -> int:
     args = build_parser().parse_args(argv)
 
     if args.command == "migrate":
@@ -594,7 +607,7 @@ async def main(argv: Sequence[str]) -> int:
     if args.command == "retire-slate-labels":
         return await _retire_slate_labels(args)
     if args.command in ("retire-slate-project", "retire-label-project"):
-        return await _retire_slate_project(args)
+        return await _retire_slate_project(args, finished_tasks)
     if args.command == "infer-deployments":
         return await _infer_deployments(args)
     if args.command == "backfill-v1-measurement-inputs":
@@ -1118,7 +1131,9 @@ def format_project_retirement_plan(plan: ProjectRetirementPlan) -> str:
     return "\n".join(lines)
 
 
-async def _retire_slate_project(args: argparse.Namespace) -> int:
+async def _retire_slate_project(
+    args: argparse.Namespace, finished_tasks: FinishedTasksLookup | None = None
+) -> int:
     """Dry run unless --apply names the fingerprint of the plan reviewed; as
     the schema owner."""
     settings = _settings(MigrationSettings)
@@ -1137,6 +1152,11 @@ async def _retire_slate_project(args: argparse.Namespace) -> int:
         if tenant_id is None:
             print(f"unknown tenant {args.tenant!r}", file=sys.stderr)
             return 1
+        if kind != "slate" and finished_tasks is not None:
+            # Outside the plan's transaction: Label Studio throttles.
+            async with tenant_transaction(engine, tenant_id) as conn:
+                asked = await live_project_ids(conn, tenant_id, args.mission, kind)
+            options["finished"] = await finished_tasks(asked)
         try:
             if args.apply:
                 async with tenant_transaction(engine, tenant_id) as conn:

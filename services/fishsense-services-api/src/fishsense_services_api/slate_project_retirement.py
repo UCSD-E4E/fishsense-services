@@ -48,13 +48,24 @@ the operator allows it. A slate
 placeholder retired with a reason is settled instead (above). A template is
 a slate's: only a slate retirement clears one.
 
+2026-12-22: a retired project is not synced, and the plan read only our
+database, so mission 553's dry run called 48 finished laser labels
+placeholders: they were finished in Label Studio and not synced yet. For
+those kinds the plan is now given what Label Studio says is finished
+(``finished``; this package has no Label Studio client, so the orchestrator's
+``ops.retire_label_project`` asks), and is refused while an answer there is
+newer than ours. What it cannot see: an answer submitted between that listing
+and the apply, a few seconds later.
+
 Runs in a tenant transaction.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from datetime import datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -69,13 +80,18 @@ LABEL_TABLES = {
     "head_tail": "head_tail_labels",
 }
 
+#: Per Label Studio project, its finished tasks and when each last changed.
+FinishedTasks = Mapping[int, Mapping[int, datetime | None]]
+
 __all__ = [
+    "FinishedTasks",
     "LABEL_TABLES",
     "PlannedProject",
     "ProjectRetirementApplied",
     "ProjectRetirementPlan",
     "ProjectRetirementRefused",
     "apply_project_retirement",
+    "live_project_ids",
     "plan_project_retirement",
 ]
 
@@ -118,6 +134,42 @@ class ProjectRetirementApplied:
     template_cleared: bool
 
 
+async def live_project_ids(
+    conn: AsyncConnection, tenant_id: uuid.UUID, mission_number: int, kind: str
+) -> list[int]:
+    """The mission's projects of ``kind`` not retired yet: the ones to ask
+    Label Studio about before planning."""
+    return list(
+        (
+            await conn.execute(
+                text("""
+                    SELECT p.ls_project_id FROM label_studio_projects p
+                    JOIN missions m ON m.tenant_id = p.tenant_id
+                                   AND m.id = p.mission_id
+                    WHERE p.tenant_id = :t AND m.number = :n AND p.kind = :kind
+                      AND p.retired_at IS NULL
+                    ORDER BY p.ls_project_id
+                    """),
+                {"t": tenant_id, "n": mission_number, "kind": kind},
+            )
+        ).scalars()
+    )
+
+
+def _unsynced(label, finished: FinishedTasks) -> bool:
+    """Label Studio holds an answer for the label's task that we don't: the
+    sync has not completed it, or the task changed since."""
+    tasks = finished[label.ls_project_id]
+    if label.ls_task_id not in tasks:
+        return False
+    if not label.completed:
+        return True
+    changed = tasks[label.ls_task_id]
+    return changed is not None and (
+        label.ls_updated_at is None or changed > label.ls_updated_at
+    )
+
+
 async def plan_project_retirement(
     conn: AsyncConnection,
     tenant_id: uuid.UUID,
@@ -128,6 +180,7 @@ async def plan_project_retirement(
     allow_completed: bool = False,
     kind: str = "slate",
     allow_requeue: bool = False,
+    finished: FinishedTasks | None = None,
     _lock: bool = False,
 ) -> ProjectRetirementPlan:
     """What retiring the mission's projects of ``kind`` would do. Read-only."""
@@ -179,10 +232,20 @@ async def plan_project_retirement(
         raise ProjectRetirementRefused(
             f"mission {mission_number} has no {kind} project to retire"
         )
+    unasked = [
+        r.ls_project_id for r in records if r.ls_project_id not in (finished or {})
+    ]
+    if kind != "slate" and unasked:
+        raise ProjectRetirementRefused(
+            "Label Studio was not asked which tasks are finished in project(s) "
+            f"{', '.join(map(str, unasked))}: run the orchestrator's "
+            "ops.retire_label_project, which asks"
+        )
     labels = (
         await conn.execute(
             text(f"""
                 SELECT s.id, s.ls_project_id, s.completed, c.mission_id,
+                       s.ls_task_id, s.ls_updated_at,
                        :kind <> 'slate' AND NOT EXISTS (
                            SELECT 1 FROM {table} o
                            WHERE o.tenant_id = s.tenant_id
@@ -208,6 +271,13 @@ async def plan_project_retirement(
             f"{kind} project(s) {', '.join(map(str, strangers))} hold another "
             f"mission's live labels: retiring them would stop its sync too"
         )
+    if kind != "slate":
+        unsynced = sum(_unsynced(label, finished) for label in labels)
+        if unsynced:
+            raise ProjectRetirementRefused(
+                f"{unsynced} label(s) finished in Label Studio are not synced yet, "
+                "and a retired project never is: wait for the next sync"
+            )
     projects = tuple(
         PlannedProject(
             ls_project_id=r.ls_project_id,
@@ -279,6 +349,7 @@ async def apply_project_retirement(
     allow_completed: bool = False,
     kind: str = "slate",
     allow_requeue: bool = False,
+    finished: FinishedTasks | None = None,
     expect: str,
 ) -> ProjectRetirementApplied:
     """Write the reviewed plan, all or nothing, inside the caller's transaction:
@@ -286,7 +357,7 @@ async def apply_project_retirement(
     plan = await plan_project_retirement(
         conn, tenant_id, mission_number, reason,
         clear_template=clear_template, allow_completed=allow_completed,
-        kind=kind, allow_requeue=allow_requeue, _lock=True,
+        kind=kind, allow_requeue=allow_requeue, finished=finished, _lock=True,
     )  # fmt: skip
     if plan.fingerprint != expect:
         raise PlanChanged(

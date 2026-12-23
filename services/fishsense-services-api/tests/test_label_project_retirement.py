@@ -15,6 +15,8 @@ here, beyond what ``test_slate_project_retirement`` pins for slates:
 * the retired project is no longer one the sync reads.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from sqlalchemy import text
 
@@ -32,10 +34,14 @@ from fishsense_services_api.label_sync_store import label_studio_projects
 from fishsense_services_api.slate_project_retirement import (
     ProjectRetirementRefused,
     apply_project_retirement,
+    live_project_ids,
     plan_project_retirement,
 )
 
 REASON = "the import answered these frames (owner, 2026-12-21)"
+
+
+NOON = datetime(2026, 12, 22, 12, tzinfo=UTC)
 
 
 async def _species(engine, lab, frame, *, project, completed, source="human"):
@@ -76,7 +82,7 @@ async def _plan(engine, lab, number, **options):
     async with tenant_transaction(engine, lab) as conn:
         return await plan_project_retirement(
             conn, lab, number, REASON, kind="species",
-            **{"clear_template": False, **options},
+            **{"clear_template": False, "finished": {315963: {}}, **options},
         )  # fmt: skip
 
 
@@ -94,7 +100,7 @@ async def test_a_species_project_is_retired_and_its_placeholders_superseded(
     async with tenant_transaction(owner_engine, lab) as conn:
         applied = await apply_project_retirement(
             conn, lab, number, REASON, kind="species", clear_template=False,
-            expect=plan.fingerprint,
+            expect=plan.fingerprint, finished={315963: {}},
         )  # fmt: skip
 
     assert (applied.projects, applied.placeholders) == (1, 2)
@@ -140,3 +146,91 @@ async def test_a_kind_with_no_live_project_is_refused(owner_engine):
             await plan_project_retirement(
                 conn, lab, number, REASON, kind="head_tail", clear_template=False
             )
+
+
+async def _task(engine, table, label):
+    return await _one(engine, f"SELECT ls_task_id FROM {table} WHERE id = :i", i=label)
+
+
+@pytest.mark.parametrize("kind", ["laser", "head_tail"])
+async def test_a_laser_or_head_tail_placeholder_says_why(owner_engine, kind):
+    """2026-12-22: only species was tested. The laser and head/tail tables
+    took their reasons from a fixed list, so mission 553's plan, reviewed and
+    approved, failed on its first placeholder."""
+    lab, number, _ = await _seeded(owner_engine)
+    table = f"{kind}_labels"
+    async with owner_engine.begin() as conn:
+        found = (await conn.execute(text(
+            "SELECT id FROM missions WHERE number = :n"), {"n": number})).scalar_one()  # fmt: skip
+        frame = (await conn.execute(text(
+            "SELECT id FROM captures WHERE mission_id = :m LIMIT 1"), {"m": found})).scalar_one()  # fmt: skip
+    project = 315959
+    if kind == "head_tail":
+        project = 316091
+        await ls_project(owner_engine, lab, found, project, kind=kind, title="#553")
+    label = await _one(
+        owner_engine,
+        f"INSERT INTO {table} (tenant_id, capture_id, source, ls_project_id, "
+        "ls_task_id, completed) VALUES (:t, :c, 'human', :p, :k, false) RETURNING id",
+        t=lab, c=frame, p=project, k=next_task(),
+    )  # fmt: skip
+    options = {
+        "kind": kind, "clear_template": False, "allow_requeue": True,
+        "finished": {project: {}},
+    }  # fmt: skip
+
+    async with tenant_transaction(owner_engine, lab) as conn:
+        plan = await plan_project_retirement(conn, lab, number, REASON, **options)
+    async with tenant_transaction(owner_engine, lab) as conn:
+        await apply_project_retirement(
+            conn, lab, number, REASON, expect=plan.fingerprint, **options
+        )
+
+    assert await _one(owner_engine, f"SELECT superseded_reason FROM {table} "
+                      "WHERE id = :i AND superseded", i=label) == REASON  # fmt: skip
+
+
+async def test_a_label_finished_but_not_synced_is_refused(owner_engine):
+    """2026-12-22: mission 553 had 48 laser labels finished in Label Studio
+    and none in the database. A retired project is not synced, so retiring it
+    would have left them behind for good."""
+    lab, number, (label, _) = await _seeded(owner_engine)
+    task = await _task(owner_engine, "species_labels", label)
+
+    with pytest.raises(ProjectRetirementRefused, match="1 .*not synced"):
+        await _plan(owner_engine, lab, number, finished={315963: {task: NOON}})
+
+
+async def test_an_answer_edited_since_its_sync_is_refused(owner_engine):
+    """A finished label is kept live, so its latest answer has to be in."""
+    lab, number, (label, _) = await _seeded(owner_engine)
+    task = await _task(owner_engine, "species_labels", label)
+    await _one(
+        owner_engine,
+        "UPDATE species_labels SET completed = true, ls_updated_at = :at "
+        "WHERE id = :i RETURNING id",
+        i=label, at=NOON,
+    )  # fmt: skip
+
+    synced = await _plan(owner_engine, lab, number, allow_completed=True,
+                         finished={315963: {task: NOON}})  # fmt: skip
+    assert len(synced.projects[0].completed) == 1
+    with pytest.raises(ProjectRetirementRefused, match="1 .*not synced"):
+        await _plan(owner_engine, lab, number, allow_completed=True,
+                    finished={315963: {task: NOON + timedelta(minutes=1)}})  # fmt: skip
+
+
+@pytest.mark.parametrize("finished", [None, {}])
+async def test_a_plan_that_did_not_ask_label_studio_is_refused(owner_engine, finished):
+    lab, number, _ = await _seeded(owner_engine)
+
+    with pytest.raises(ProjectRetirementRefused, match="Label Studio"):
+        await _plan(owner_engine, lab, number, finished=finished)
+
+
+async def test_the_projects_to_ask_label_studio_about(owner_engine):
+    lab, number, _ = await _seeded(owner_engine)
+
+    async with tenant_transaction(owner_engine, lab) as conn:
+        assert await live_project_ids(conn, lab, number, "species") == [315963]
+        assert await live_project_ids(conn, lab, number, "head_tail") == []

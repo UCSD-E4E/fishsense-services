@@ -143,11 +143,17 @@ async def test_sync_cursors_are_one_per_kind_and_project(owner):
             await owner.execute(text(insert), {"t": tenant, "k": "whale"})
 
 
-async def test_an_unknown_superseded_reason_is_rejected(owner):
-    """v1's four reasons (fishsense-lite #932), or NULL for unknown."""
+@pytest.mark.parametrize("table", ["laser_labels", "head_tail_labels"])
+async def test_a_superseded_reason_is_any_words_but_never_blank(owner, table):
+    """v1 listed four reasons (fishsense-lite #932); 0097 drops the list, so
+    a retired project's placeholders can give the operator's. NULL is still
+    unknown."""
     tenant, capture = await _tenant_and_capture(owner, "lab")
 
-    with pytest.raises(IntegrityError, match="check"):
+    async with owner.begin_nested():
+        await _label(owner, table, tenant, capture, source="human",
+                     superseded=True, superseded_reason="shot zoomed")  # fmt: skip
+    with pytest.raises(IntegrityError, match="superseded_reason_check"):
         async with owner.begin_nested():
-            await _label(owner, "laser_labels", tenant, capture, source="human",
-                         superseded_reason="because")  # fmt: skip
+            await _label(owner, table, tenant, capture, source="human",
+                         superseded=True, superseded_reason=" ")  # fmt: skip
