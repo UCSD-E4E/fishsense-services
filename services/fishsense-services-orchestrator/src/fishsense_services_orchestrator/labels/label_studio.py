@@ -293,11 +293,14 @@ class LabelStudioClient:
             "it, so the cursor is not advanced and the next run retries."
         )
 
-    async def list_tasks(self, project_id: int) -> list[LabelStudioTask]:
+    async def list_tasks(
+        self, project_id: int, *, beat: Beat = heartbeat_again
+    ) -> list[LabelStudioTask]:
         """Every task in the project, paged in a worker thread while the main
         thread heartbeats: on a backlog project the pager's synchronous HTTP
-        calls can run for the activity's whole timeout."""
-        raw = await self._listing(project_id, beat=heartbeat_again)
+        calls can run for the activity's whole timeout. Outside an activity,
+        pass a `beat` that does nothing: a heartbeat there raises."""
+        raw = await self._listing(project_id, beat=beat)
         return [LabelStudioTask.from_sdk(task) for task in raw]
 
     async def _listing(self, project_id: int, *, beat: Beat) -> list[Any]:
