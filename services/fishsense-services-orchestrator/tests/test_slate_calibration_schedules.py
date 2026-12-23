@@ -21,8 +21,14 @@ from temporalio.client import ScheduleOverlapPolicy
 from fishsense_services_contracts.temporal import DATA_CONVERTER
 from temporalio.testing import WorkflowEnvironment
 
+from fishsense_services_orchestrator.calibration import workflows as wf
 from fishsense_services_orchestrator.calibration.workflows import (
     VerifyCheckerboardLatticeParentWorkflow,
+)
+from fishsense_services_orchestrator.nrp.workflow import WAKE_TIMEOUT
+from fishsense_services_orchestrator.object_store.steps import (
+    CLEANUP_RAW_TIMEOUT,
+    STAGE_RAW_TIMEOUT,
 )
 from fishsense_services_orchestrator.schedules import SCHEDULES, ensure_schedules
 
@@ -51,7 +57,7 @@ EXPECTED = {
     "perform-checkerboard-calibration": (
         "PerformCheckerboardCalibrationParentWorkflow",
         timedelta(minutes=52),
-        timedelta(hours=3),
+        timedelta(hours=10),  # v1's was 3 h; see the run-outlives test
         ScheduleOverlapPolicy.SKIP,
     ),
 }
@@ -85,6 +91,25 @@ async def test_each_schedule_keeps_v1s_minute_timeout_and_overlap(
     assert schedule.action.workflow == workflow
     assert schedule.action.run_timeout == run_timeout
     assert schedule.action.task_queue == QUEUE
+
+
+def test_the_checkerboard_run_outlives_every_step_it_waits_on():
+    """v2 (2026-12-22): #541 raised the board fit's child to 8 h and left the
+    run at v1's 3 h. A run that times out terminates its child with it (the
+    parent-close policy), so a large mission would fit for 3 h and record
+    nothing, every firing. The head/tail predictor's run had the same fault."""
+    (checkerboard,) = [
+        s for s in SCHEDULES if s.schedule_id == "perform-checkerboard-calibration"
+    ]
+    longest = (
+        3 * wf.CALIBRATION_DB_TIMEOUT  # the select, the resolve, the record
+        + 2 * WAKE_TIMEOUT
+        + STAGE_RAW_TIMEOUT
+        + wf.CHECKERBOARD_CHILD_TIMEOUT
+        + CLEANUP_RAW_TIMEOUT
+    )
+
+    assert checkerboard.run_timeout >= longest
 
 
 def test_the_calibration_producers_fire_in_v1s_order():

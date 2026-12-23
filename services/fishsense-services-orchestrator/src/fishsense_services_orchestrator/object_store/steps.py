@@ -61,6 +61,7 @@ STAGE_RAW_RETRY_POLICY = RetryPolicy(
 #: staging would end in their run's timeout -- with no cleanup -- not in a
 #: failure they clean up after (review of #219).
 STAGE_RAW_TIMEOUT = timedelta(hours=1)
+CLEANUP_RAW_TIMEOUT = timedelta(minutes=15)
 #: For a parent whose own budget covers it (the automatic run, the render
 #: mission). An hour did not cover a large mission from the NAS: mission 440's
 #: 1,201 raws timed out at it (2026-10-21), with three missions staging at
@@ -97,7 +98,7 @@ async def cleanup_raw(target: StagingTarget) -> CleanupRawBytesResult:
     return await workflow.execute_activity(
         "cleanup_raw_bytes_for_dive",
         target,
-        schedule_to_close_timeout=timedelta(minutes=15),
+        schedule_to_close_timeout=CLEANUP_RAW_TIMEOUT,
         heartbeat_timeout=timedelta(minutes=5),
         retry_policy=CLEANUP_RAW_RETRY_POLICY,
         result_type=CleanupRawBytesResult,

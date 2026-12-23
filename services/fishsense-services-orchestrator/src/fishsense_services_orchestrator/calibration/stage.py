@@ -1,10 +1,11 @@
 """Stage 13, checkerboard calibration and the lattice study, as a stage.
 
 Schedules are v1's (fishsense-lite@77e8f8e5 worker.py): stage 13 hourly at +50
-with a 30-minute run timeout, the checkerboard hourly at +52 with a 3 h run
-timeout (staging a 133-frame folder takes ~30 minutes), both skipping on
-overlap so two firings never fit one dive. The lattice study is never
-scheduled: it is started by hand with the dives to study.
+with a 30-minute run timeout, the checkerboard hourly at +52, both skipping on
+overlap so two firings never fit one dive. The checkerboard's run timeout was
+v1's 3 h; v2 gives it 10 h (2026-12-22), to outlive the 8 h its board fit may
+take plus the staging before it. The lattice study is never scheduled: it is
+started by hand with the dives to study.
 """
 
 from datetime import timedelta
@@ -91,7 +92,7 @@ STAGE = Stage(
             workflow=PerformCheckerboardCalibrationParentWorkflow,
             every=timedelta(hours=1),
             offset=timedelta(minutes=52),
-            run_timeout=timedelta(hours=3),
+            run_timeout=timedelta(hours=10),
             overlap=ScheduleOverlapPolicy.SKIP,
         ),
     ],

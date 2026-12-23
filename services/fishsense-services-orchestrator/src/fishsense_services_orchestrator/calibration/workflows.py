@@ -115,6 +115,14 @@ _DB_FAIL_FAST = RetryPolicy(
     non_retryable_error_types=["NotAMember", "CalibrationInputsUnavailable"],
 )
 
+#: Each database step: the select, the resolve, the record.
+CALIBRATION_DB_TIMEOUT = timedelta(minutes=5)
+#: Generous: a rawpy decode and a board fit per frame, over as many as 256
+#: frames (mission 522). The fit (fishsense-core 4.4.0) costs up to ~150
+#: CPU-seconds a frame, on pods of 4-8 CPUs: hours, where OpenCV's corner
+#: search took minutes. The schedule's run timeout has to cover it.
+CHECKERBOARD_CHILD_TIMEOUT = timedelta(hours=8)
+
 #: Renders per import call. A 10x14 render is ~2.6-6 KB, so 100 is well under
 #: Temporal's 2 MB payload limit, and a retried chunk re-imports nothing
 #: (dedup by URL).
@@ -124,7 +132,7 @@ IMPORT_CHUNK_SIZE = 100
 async def _select(name: str) -> Optional[StagingTarget]:
     return await workflow.execute_activity(
         name,
-        schedule_to_close_timeout=timedelta(minutes=5),
+        schedule_to_close_timeout=CALIBRATION_DB_TIMEOUT,
         retry_policy=_DB_FAIL_FAST,
         result_type=Optional[StagingTarget],
     )
@@ -145,7 +153,7 @@ async def _record_and_judge(
                 result=result,
                 provenance=provenance,
             ),
-            schedule_to_close_timeout=timedelta(minutes=5),
+            schedule_to_close_timeout=CALIBRATION_DB_TIMEOUT,
             retry_policy=RetryPolicy(
                 maximum_attempts=3, non_retryable_error_types=["NotAMember"]
             ),
@@ -190,7 +198,7 @@ class PerformLaserCalibrationParentWorkflow:
         plan: Optional[SlateCalibrationPlan] = await workflow.execute_activity(
             "resolve_slate_calibration_inputs",
             target,
-            schedule_to_close_timeout=timedelta(minutes=5),
+            schedule_to_close_timeout=CALIBRATION_DB_TIMEOUT,
             retry_policy=_DB_FAIL_FAST,
             result_type=Optional[SlateCalibrationPlan],
         )
@@ -238,7 +246,7 @@ class PerformCheckerboardCalibrationParentWorkflow:
         plan: CheckerboardCalibrationPlan = await workflow.execute_activity(
             "resolve_checkerboard_calibration_inputs",
             target,
-            schedule_to_close_timeout=timedelta(minutes=5),
+            schedule_to_close_timeout=CALIBRATION_DB_TIMEOUT,
             retry_policy=_DB_FAIL_FAST,
             result_type=CheckerboardCalibrationPlan,
         )
@@ -273,11 +281,7 @@ class PerformCheckerboardCalibrationParentWorkflow:
                     "perform-checkerboard-calibration", target.mission_id
                 ),
                 task_queue=PROCESSOR_TASK_QUEUE,
-                # Generous: a rawpy decode and a board fit per frame, over as
-                # many as 256 frames (mission 522). The fit (fishsense-core
-                # 4.4.0) costs up to ~150 CPU-seconds a frame, on pods of 4-8
-                # CPUs: hours, where OpenCV's corner search took minutes.
-                execution_timeout=timedelta(hours=8),
+                execution_timeout=CHECKERBOARD_CHILD_TIMEOUT,
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
                 result_type=LaserCalibrationResult,
             )
