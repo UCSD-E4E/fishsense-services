@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.93.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.92.0...v0.93.0) (2026-12-23)
+
+
+### Features
+
+* **calibration:** find checkerboards with fishsense-core's board fit ([e74985f](https://github.com/UCSD-E4E/fishsense-services/commit/e74985fbe7586eac3335f35261ba8108a66671d6))
+* **calibration:** find checkerboards with fishsense-core's board fit ([623d3fd](https://github.com/UCSD-E4E/fishsense-services/commit/623d3fd8c42e8a031ebf03ed7a38b1e816622f73))
+
+
+### Bug Fixes
+
+* **docs:** run the runbook's dc helper without eval ([7b49759](https://github.com/UCSD-E4E/fishsense-services/commit/7b49759ba88a5d093b7b9d52e0025b3fc7cf61c8))
+* **docs:** run the runbook's dc helper without eval ([3d30f4e](https://github.com/UCSD-E4E/fishsense-services/commit/3d30f4ebbc63afd3da3ff6c7f8b27ef0d625b3cd))
+
 ## [0.92.0](https://github.com/UCSD-E4E/fishsense-services/compare/v0.91.0...v0.92.0) (2026-12-22)
 
 
