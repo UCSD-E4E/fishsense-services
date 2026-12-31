@@ -12,8 +12,9 @@ same identity (CN=fishsense-worker) in a Kubernetes Secret. In v1 nothing
 renewed that copy: it expired on 2026-08-14 and every pod crash-looped on
 `CertificateExpired`. The slot is where the renewed leaf lands, so the slot
 pushes it on: run this one-shot after every rotation (list it in
-`temporal.reload`) and on every converge. It is a no-op when the leaf is
-unchanged, recorded by a sha256 annotation on the Secret.
+`temporal.reload`) and on every converge. It is a no-op when the leaf, its key
+and the CA bundle are all unchanged, recorded by a sha256 annotation on the
+Secret.
 
 **Then it rolls the processor.** kubelet refreshes a mounted Secret in place,
 but the processor reads /certs once, at connect, so a running pod keeps the
@@ -21,7 +22,7 @@ old leaf until it is replaced -- and a Deployment busy across a rotation is
 Ready with a busy queue, so the sweeper never tears it down: it would hold the
 old leaf past expiry, the 2026-08-14 outage again. So, as v1 did, every
 processor Deployment that exists is rolled onto the new leaf, by a pod-template
-annotation (`LEAF_SHA256`, the leaf's sha256). One that doesn't exist is
+annotation (`LEAF_SHA256`, the same sha256). One that doesn't exist is
 skipped: it is stood up on demand, and its next wake's pods mount the new
 Secret.
 
@@ -34,6 +35,13 @@ the namespace) under the keys the processor mounts: ``client.pem``,
 
 v2 changes:
 
+* **the sha256 covers all three files** (2026-12-30). v1's, and v2's until
+  then, covered only the leaf, so a CA bundle that changed on its own was
+  "unchanged" and stayed on the slot until the next leaf rotation, about five
+  days later. A CA is replaced by adding the new root to the bundle first and
+  moving the server's certificate to it afterwards; pods that never got the
+  new root could not connect after that move. The annotation keeps its name:
+  it is on live Secrets and Deployments;
 * **the roll is decided per Deployment, from the leaf its pods mount.** v1
   ran `kubectl rollout restart` on every Deployment after a push. v2 patches
   the leaf's sha256 onto each Deployment's pod template, and a wake stamps the
@@ -99,8 +107,9 @@ log = logging.getLogger("nrp-temporal-cert-sync")
 #: The Secret every processor Deployment mounts at /certs (deploy/nrp). The
 #: name is v1's, so v1's and v2's processors share one forwarded leaf.
 DEFAULT_SECRET_NAME: Final = TEMPORAL_CERT_SECRET
-#: Which leaf the Secret holds, so a converge that changed nothing writes
-#: nothing; and, on a pod template, which leaf those pods mount.
+#: Which leaf, key and CA the Secret holds (`_fingerprint`), so a converge that
+#: changed nothing writes nothing; and, on a pod template, which ones those pods
+#: mount.
 FINGERPRINT_ANNOTATION: Final = LEAF_SHA256
 #: Who owns the roll's pod-template annotation. Not the orchestrator's
 #: manager: its server-side apply would then drop the annotation from a
@@ -163,8 +172,8 @@ class CertSyncSettings(BaseModel):
 
 class Outcome(enum.Enum):
     NO_CLUSTER = "no kubeconfig: nothing to sync"
-    UNCHANGED = "leaf unchanged: no update"
-    PUSHED = "pushed the rotated leaf"
+    UNCHANGED = "leaf and CA unchanged: no update"
+    PUSHED = "pushed the changed leaf or CA"
 
 
 class MissingCertRender(RuntimeError):
@@ -187,6 +196,16 @@ def _leaf_files(settings: CertSyncSettings) -> dict[str, Path]:
                 f"missing {path or key} -- is the slot's Temporal render enabled?"
             )
     return {key: Path(path) for key, path in files.items()}
+
+
+def _fingerprint(contents: dict[str, bytes]) -> str:
+    """One sha256 over the leaf, its key and the CA bundle, so a change to any
+    of them is a change. Each is hashed first, so bytes can't move from one
+    file to the next and leave the result the same."""
+    digests = [
+        hashlib.sha256(contents[key]).digest() for key in (CERT_KEY, KEY_KEY, CA_KEY)
+    ]
+    return hashlib.sha256(b"".join(digests)).hexdigest()
 
 
 def _current_fingerprint(core: Any, namespace: str, name: str) -> str | None:
@@ -297,18 +316,20 @@ def sync(
     files = _leaf_files(settings)
     # Before any write, so a bad manifest directory changes nothing.
     deployments = processor_deployments(settings)
-    fingerprint = hashlib.sha256(files[CERT_KEY].read_bytes()).hexdigest()
+    # Read once, so what is pushed is exactly what was hashed.
+    contents = {key: path.read_bytes() for key, path in files.items()}
+    fingerprint = _fingerprint(contents)
     apis = kubernetes(kubeconfig)
     namespace, name = settings.namespace, settings.secret_name
 
     if _current_fingerprint(apis.core, namespace, name) == fingerprint:
-        log.info("leaf unchanged (%s) - no update", fingerprint)
+        log.info("leaf and CA unchanged (%s) - no update", fingerprint)
         outcome = Outcome.UNCHANGED
     else:
-        log.info("pushing the rotated leaf to %s/%s", namespace, name)
+        log.info("pushing the changed leaf or CA to %s/%s", namespace, name)
         data = {
-            key: base64.b64encode(path.read_bytes()).decode("ascii")
-            for key, path in files.items()
+            key: base64.b64encode(content).decode("ascii")
+            for key, content in contents.items()
         }
         _upsert(apis.core, namespace, name, data, fingerprint)
         outcome = Outcome.PUSHED

@@ -9,7 +9,7 @@ and holds the same identity (CN=fishsense-worker) in a Kubernetes Secret. In v1
 nothing renewed that copy: it expired 2026-08-14 and every pod crash-looped on
 `CertificateExpired`. The slot is where the renewed leaf lands, so the slot
 pushes it on, whenever it rotates (the `temporal.reload` hook) and on every
-converge -- a no-op when the leaf is unchanged.
+converge -- a no-op when the leaf, key and CA are unchanged.
 
 v2 changes, each pinned here:
 
@@ -150,7 +150,7 @@ def _decoded(core: FakeCore) -> dict:
 @pytest.fixture
 def certs(tmp_path):
     """The slot's vault-agent render: plain text is enough, since the sync
-    never parses a cert -- it hashes tls.crt and forwards all three."""
+    never parses a cert -- it hashes and forwards all three."""
     d = tmp_path / "temporal"
     d.mkdir()
     (d / "tls.crt").write_text("leaf-v1\n")
@@ -175,6 +175,12 @@ def _settings(certs, kubeconfig):
         server_root_ca_cert=certs / "ca.crt",
         manifest_dir=MANIFEST_DIR,
     )
+
+
+def _fingerprint(leaf: str, key: str, ca: str) -> str:
+    """What the Secret should record: a hash over all three files' hashes."""
+    digests = [hashlib.sha256(text.encode()).digest() for text in (leaf, key, ca)]
+    return hashlib.sha256(b"".join(digests)).hexdigest()
 
 
 def _cluster(core, apps=None):
@@ -240,7 +246,7 @@ def test_3_the_first_run_pushes_the_leaf_and_rolls_every_deployment(certs, kubec
         "client.key": "key-v1\n",
         "root-ca.pem": "ca-v1\n",
     }
-    expected = hashlib.sha256(b"leaf-v1\n").hexdigest()
+    expected = _fingerprint("leaf-v1\n", "key-v1\n", "ca-v1\n")
     assert core.secret["metadata"]["annotations"][FP] == expected
     # v1's "EVERY Deployment that mounts the Secret must be rolled".
     assert sorted(apps.rolls) == PROCESSORS
@@ -269,11 +275,33 @@ def test_5_a_rotated_leaf_is_pushed_and_rolls_every_deployment(certs, kubeconfig
 
     assert _decoded(core)["client.pem"] == "leaf-v2\n"
     assert _decoded(core)["client.key"] == "key-v2\n"
-    rotated = hashlib.sha256(b"leaf-v2\n").hexdigest()
+    rotated = _fingerprint("leaf-v2\n", "key-v2\n", "ca-v1\n")
     assert core.secret["metadata"]["annotations"][FP] == rotated
     assert core.writes == ["create", "patch"]
     assert sorted(apps.rolls) == PROCESSORS
     assert all(apps.up[name] == {FP: rotated} for name in PROCESSORS)
+
+
+@pytest.mark.parametrize(
+    ("file", "secret_key"),
+    [("tls.crt", "client.pem"), ("tls.key", "client.key"), ("ca.crt", "root-ca.pem")],
+)
+def test_5b_a_change_to_any_one_file_is_pushed_and_rolls_every_deployment(
+    certs, kubeconfig, file, secret_key
+):
+    """Most of all the CA bundle, alone. When a CA is replaced, the new root is
+    added to ca.crt before the server's certificate moves to it. A sync that
+    hashed only the leaf called that "unchanged", so NRP would have trusted
+    only the old root until the next leaf rotation."""
+    core, apps = FakeCore(), FakeApps(_every_processor_up())
+    _sync(_settings(certs, kubeconfig), core, apps)
+    apps.rolls.clear()
+    (certs / file).write_text("changed\n")
+
+    assert _sync(_settings(certs, kubeconfig), core, apps) == sut.Outcome.PUSHED
+
+    assert _decoded(core)[secret_key] == "changed\n"
+    assert sorted(apps.rolls) == PROCESSORS
 
 
 def test_6_a_deleted_secret_is_recreated(certs, kubeconfig):
@@ -403,7 +431,7 @@ def test_a_deployment_that_is_down_is_skipped_not_created(certs, kubeconfig):
 def test_a_deployment_stood_up_on_the_current_leaf_is_not_restarted(certs, kubeconfig):
     """A wake stamps the leaf its pods mount; a Deployment stood up after the
     push already runs on it, and restarting it would only interrupt its work."""
-    current = hashlib.sha256(b"leaf-v1\n").hexdigest()
+    current = _fingerprint("leaf-v1\n", "key-v1\n", "ca-v1\n")
     apps = FakeApps(
         {"fishsense-processor": {FP: "an-older-leaf"}, "fishsense-processor-gpu": {FP: current}}  # fmt: skip
     )
@@ -424,7 +452,7 @@ def test_the_roll_touches_only_the_pod_templates_leaf(certs, kubeconfig):
 
     ((name, body, manager),) = apps.patches
     assert name == "fishsense-processor"
-    fingerprint = hashlib.sha256(b"leaf-v1\n").hexdigest()
+    fingerprint = _fingerprint("leaf-v1\n", "key-v1\n", "ca-v1\n")
     assert body == {"spec": {"template": {"metadata": {"annotations": {FP: fingerprint}}}}}  # fmt: skip
     assert manager == sut.FIELD_MANAGER
     assert manager != "fishsense-orchestrator"
@@ -444,7 +472,7 @@ def test_a_roll_that_failed_is_retried_by_the_next_run(certs, kubeconfig):
 
     assert _sync(_settings(certs, kubeconfig), core, apps) == sut.Outcome.UNCHANGED
 
-    fingerprint = hashlib.sha256(b"leaf-v1\n").hexdigest()
+    fingerprint = _fingerprint("leaf-v1\n", "key-v1\n", "ca-v1\n")
     assert "fishsense-processor-gpu" in apps.rolls
     assert all(apps.up[name] == {FP: fingerprint} for name in PROCESSORS)
 
