@@ -11,7 +11,7 @@ dependencies = [
     # >=0.2.0: SMB-preferred + throttled NAS transfers (fixes FileStation
     # download 502s). The lab's own PyO3 wheel, pinned like v1 (below).
     "synology-filestation>=0.10.0",
-    "temporalio>=1.15.0",
+    "temporalio>=1.38.0",
     "pydantic>=2.11",
     "pydantic-settings>=2.10.0",
     # Pinned to v1's lock (fishsense-lite@a8b2c3bc): the sync reads its task
