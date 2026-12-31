@@ -74,6 +74,12 @@ def _settings(kubeconfig, namespace, secret_name, certs):
     )
 
 
+def _fingerprint(certs):
+    files = [certs / name for name in ("tls.crt", "tls.key", "ca.crt")]
+    digests = [hashlib.sha256(path.read_bytes()).digest() for path in files]
+    return hashlib.sha256(b"".join(digests)).hexdigest()
+
+
 def _secret(kubeconfig, namespace, name):
     secret = kubernetes_apis(kubeconfig).core.read_namespaced_secret(
         name=name, namespace=namespace
@@ -93,9 +99,7 @@ def test_pushes_skips_rotates_and_recreates(kubeconfig, namespace, secret_name, 
         "client.key": "key-v1\n",
         "root-ca.pem": "ca-v1\n",
     }
-    assert annotations[sut.FINGERPRINT_ANNOTATION] == (
-        hashlib.sha256(b"leaf-v1\n").hexdigest()
-    )
+    assert annotations[sut.FINGERPRINT_ANNOTATION] == _fingerprint(certs)
 
     # 4. an unchanged leaf writes nothing
     before = kubernetes_apis(kubeconfig).core.read_namespaced_secret(
@@ -113,9 +117,14 @@ def test_pushes_skips_rotates_and_recreates(kubeconfig, namespace, secret_name, 
     assert sut.sync(settings) == sut.Outcome.PUSHED
     data, annotations = _secret(kubeconfig, namespace, secret_name)
     assert (data["client.pem"], data["client.key"]) == ("leaf-v2\n", "key-v2\n")
-    assert annotations[sut.FINGERPRINT_ANNOTATION] == (
-        hashlib.sha256(b"leaf-v2\n").hexdigest()
-    )
+    assert annotations[sut.FINGERPRINT_ANNOTATION] == _fingerprint(certs)
+
+    # 5b. so is a CA bundle that changed alone
+    (certs / "ca.crt").write_text("ca-v1\nca-v2\n")
+    assert sut.sync(settings) == sut.Outcome.PUSHED
+    data, annotations = _secret(kubeconfig, namespace, secret_name)
+    assert data["root-ca.pem"] == "ca-v1\nca-v2\n"
+    assert annotations[sut.FINGERPRINT_ANNOTATION] == _fingerprint(certs)
 
     # 6. a deleted Secret is recreated
     kubernetes_apis(kubeconfig).core.delete_namespaced_secret(
