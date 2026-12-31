@@ -5,7 +5,7 @@ description = "FishSense v2 processor: the compute side of the pipeline, ported 
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fishsense-services-contracts",
-    "temporalio>=1.15.0",
+    "temporalio>=1.38.0",
     "pydantic>=2.11",
     # Pinned to v1's lock (fishsense-lite@a8b2c3bc): stage 1's clusters must
     # match v1's for the same timestamps, and HDBSCAN is where they come from.

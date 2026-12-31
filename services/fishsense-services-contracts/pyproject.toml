@@ -8,7 +8,7 @@ dependencies = [
     # The shared Temporal connection (temporal.py) -- not the schemas, which
     # stay plain pydantic.
     "pydantic-settings>=2.10.0",
-    "temporalio>=1.15.0",
+    "temporalio>=1.38.0",
 ]
 
 [build-system]
