@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.93.3](https://github.com/UCSD-E4E/fishsense-services/compare/v0.93.2...v0.93.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* offer post-quantum key exchange to Temporal ([bfa649b](https://github.com/UCSD-E4E/fishsense-services/commit/bfa649b31565edbe047660980a30c159985b34c6))
+* offer post-quantum key exchange to Temporal ([8db8dea](https://github.com/UCSD-E4E/fishsense-services/commit/8db8deaff30be2806e3faddc06f8ad91cf450f75))
+* **orchestrator:** forward a changed Temporal CA bundle to NRP ([c297880](https://github.com/UCSD-E4E/fishsense-services/commit/c297880077ac5443e06fbf20f9d0e7a1757d71ca))
+* **orchestrator:** forward a changed Temporal CA bundle to NRP ([68db251](https://github.com/UCSD-E4E/fishsense-services/commit/68db2517101ac7b37896c9b9b32f436fb8d9963a))
+
 ## [0.93.2](https://github.com/UCSD-E4E/fishsense-services/compare/v0.93.1...v0.93.2) (2026-12-23)
 
 
